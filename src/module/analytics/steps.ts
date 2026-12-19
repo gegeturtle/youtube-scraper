@@ -13,12 +13,14 @@ export async function checkVideoRelevance(fetchRunId: string, videoId: string, v
     [videoId],
   );
   const current = existing.rows[0];
-  if (current?.status === "completed" || current?.status === "excluded" || current?.status === "unavailable") return current.status === "completed" ? "completed" : current.status;
+  if (current?.status === "completed" || current?.status === "excluded" || current?.status === "unavailable") {
+    return current.status === "completed" ? "completed" : current.status;
+  }
   if ((current?.status === "eligible" || current?.developer_relevant === true) && current?.status !== "checking") return "eligible";
 
   await db.query(
     "INSERT INTO video_analyses (video_id, status, failure_stage, error_message) VALUES ($1,'checking',NULL,NULL) " +
-    "ON CONFLICT (video_id) DO UPDATE SET status='checking', failure_stage=NULL, error_message=NULL, updated_at=NOW()",
+      "ON CONFLICT (video_id) DO UPDATE SET status='checking', failure_stage=NULL, error_message=NULL, updated_at=NOW()",
     [videoId],
   );
   const prompt = buildRelevancePrompt(video);
@@ -37,8 +39,8 @@ export async function checkVideoRelevance(fetchRunId: string, videoId: string, v
       ? "unavailable"
       : parsed.developerRelevant ? "eligible" : "excluded";
     await db.query(
-      "UPDATE video_analyses SET status=$2::varchar, developer_relevant=$3, transcript_available=$4, gate_reason=$5, " +
-      "transcript_evidence=$6::jsonb, model=$7, failure_stage=NULL, error_message=NULL, checked_at=NOW(), updated_at=NOW() WHERE video_id=$1",
+      "UPDATE video_analyses SET status=$2, developer_relevant=$3, transcript_available=$4, gate_reason=$5, " +
+        "transcript_evidence=$6::jsonb, model=$7, failure_stage=NULL, error_message=NULL, checked_at=NOW(), updated_at=NOW() WHERE video_id=$1",
       [videoId, status, parsed.developerRelevant, parsed.transcriptAvailable, parsed.reason, JSON.stringify(parsed.transcriptEvidence), inference.model],
     );
     return status;
@@ -80,8 +82,8 @@ export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, 
     }
     await db.query(
       "UPDATE video_analyses SET status='completed', summary=$2, key_points=$3::jsonb, mentioned_products=$4::jsonb, " +
-      "topic_tags=$5::jsonb, model=$6, failure_stage=NULL, error_message=NULL, analyzed_at=NOW(), updated_at=NOW() " +
-      "WHERE video_id=$1 AND developer_relevant IS TRUE",
+        "topic_tags=$5::jsonb, model=$6, failure_stage=NULL, error_message=NULL, analyzed_at=NOW(), updated_at=NOW() " +
+        "WHERE video_id=$1 AND developer_relevant IS TRUE",
       [videoId, parsed.summary, JSON.stringify(parsed.keyPoints), JSON.stringify(parsed.mentionedProducts), JSON.stringify(parsed.topicTags), inference.model],
     );
   } catch (error) {
