@@ -1,0 +1,1 @@
+export const MAX_MONITORED_CHANNELS = 10;

@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "src/app/api/schedules/daily-update/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "daily-update": {
+      "schedule": "0 0 * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/schedules/daily-update"
+    }
+  }
+}

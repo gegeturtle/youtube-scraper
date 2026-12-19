@@ -3,6 +3,10 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { FollowedChannel } from "@/module/youtube/schema";
+import { useToast } from "@/component/toast";
+import { MAX_MONITORED_CHANNELS } from "@/module/channel/constants";
+import { useDailyUpdateStatus } from "@/module/scheduled-update/daily-update-status";
+import { DailyUpdateGuardedButton } from "@/component/daily-update-guarded-button";
 
 const countFormatter = new Intl.NumberFormat("en-US");
 type FetchState = { status: string; startedAt: string; completedAt: string | null; videosStored: number; errorMessage: string | null };
@@ -12,9 +16,14 @@ type ChannelProfileCardProps = {
   state?: FetchState;
   onFetch: (channelId: string) => void;
   onRemove: (channelId: string) => void;
+  onToggleMonitoring: (channelId: string, isMonitoring: boolean) => void;
+  monitoringPending: boolean;
+  isMonitoring: boolean;
+  canEnableMonitoring: boolean;
+  dailyUpdateRunning: boolean;
 };
 
-function ChannelProfileCard({ channel, state, onFetch, onRemove }: ChannelProfileCardProps) {
+function ChannelProfileCard({ channel, state, onFetch, onRemove, onToggleMonitoring, monitoringPending, isMonitoring, canEnableMonitoring, dailyUpdateRunning }: ChannelProfileCardProps) {
   const isRunning = state?.status === "pending" || state?.status === "running";
   const subscriberCount = channel.subscriberCount ? countFormatter.format(Number(channel.subscriberCount)) : null;
   const videoCount = countFormatter.format(Number(channel.videoCount ?? 0));
@@ -37,21 +46,41 @@ function ChannelProfileCard({ channel, state, onFetch, onRemove }: ChannelProfil
           <p>{channel.customUrl ? `youtube.com/${channel.customUrl}` : "YouTube channel"}</p>
         </div>
       </div>
-      <div className="channel-profile-metrics" aria-label="Channel statistics">
+      <div className="channel-profile-metrics" aria-label="Channel and collection statistics">
         <div className="channel-profile-metric">
           <strong>{subscriberCount ?? "Hidden"}</strong>
           <span>Subscribers</span>
         </div>
         <div className="channel-profile-metric">
           <strong>{videoCount}</strong>
-          <span>Videos</span>
+          <span>Total videos</span>
+        </div>
+        <div className="channel-profile-metric">
+          <strong>{countFormatter.format(channel.storedVideoCount)}</strong>
+          <span>In collection</span>
+        </div>
+      </div>
+      <div className="channel-monitoring-row">
+        <span>Active monitoring</span>
+        <div className="channel-monitoring-control">
+          <span className={isMonitoring ? "monitoring-enabled" : "monitoring-paused"}>{isMonitoring ? "On" : "Off"}</span>
+          <button
+            className={`monitoring-switch ${isMonitoring ? "enabled" : ""}`}
+            type="button"
+            role="switch"
+            aria-checked={isMonitoring}
+            aria-label={`${isMonitoring ? "Disable" : "Enable"} active monitoring for ${channel.title}`}
+            disabled={monitoringPending || (!isMonitoring && !canEnableMonitoring)}
+            title={!isMonitoring && !canEnableMonitoring ? "Pause another channel to enable monitoring." : undefined}
+            onClick={() => onToggleMonitoring(channel.youtubeChannelId, !isMonitoring)}
+          ><span /></button>
         </div>
       </div>
       <a className="channel-card-link" href={channelUrl} target="_blank" rel="noreferrer" aria-label={`Open ${channel.title} on YouTube in a new tab`} />
       <div className="channel-card-actions">
-        <button className="fetch-content-button" disabled={isRunning} onClick={() => onFetch(channel.youtubeChannelId)}>
+        <DailyUpdateGuardedButton className="fetch-content-button" wrapperClassName="fetch-button-tooltip" disabled={isRunning} runningOverride={dailyUpdateRunning} onClick={() => onFetch(channel.youtubeChannelId)}>
           {isRunning ? "Fetching…" : "Fetch content"}
-        </button>
+        </DailyUpdateGuardedButton>
         <button className="channel-remove" onClick={() => onRemove(channel.youtubeChannelId)} aria-label={`Remove ${channel.title}`}>
           Remove
         </button>
@@ -66,7 +95,13 @@ export function ChannelManager({ channels, fetchStates = {}, showList = true, sh
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const [states, setStates] = useState(fetchStates);
+  const [monitoringOverrides, setMonitoringOverrides] = useState<Record<string, boolean>>({});
+  const [monitoringPending, setMonitoringPending] = useState<Record<string, boolean>>({});
   const router = useRouter();
+  const { showToast } = useToast();
+  const { isRunning: dailyUpdateRunning, markRunning, refresh: refreshDailyUpdate } = useDailyUpdateStatus();
+  const monitoredCount = channels.filter((channel) => monitoringOverrides[channel.youtubeChannelId] ?? channel.isMonitoring).length;
+  const canEnableMonitoring = monitoredCount < MAX_MONITORED_CHANNELS;
 
   useEffect(() => {
     if (!showList) return;
@@ -105,7 +140,9 @@ export function ChannelManager({ channels, fetchStates = {}, showList = true, sh
       const response = await fetch("/api/channels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setError(result.error ?? "Could not add channel."); return; }
-      setUrl(""); setOpen(false); router.refresh();
+      setUrl(""); setOpen(false);
+      if (result.monitoringLimitReached) showToast({ title: "Channel added with monitoring off", description: "The active monitoring limit is 10. Pause another channel to enable this one.", variant: "success" });
+      router.refresh();
     });
   }
 
@@ -114,12 +151,48 @@ export function ChannelManager({ channels, fetchStates = {}, showList = true, sh
     if (response.ok) router.refresh();
   }
 
+  async function toggleMonitoring(channelId: string, isMonitoring: boolean) {
+    const channel = channels.find((item) => item.youtubeChannelId === channelId);
+    const previous = monitoringOverrides[channelId] ?? channel?.isMonitoring ?? false;
+    setMonitoringOverrides((current) => ({ ...current, [channelId]: isMonitoring }));
+    setMonitoringPending((current) => ({ ...current, [channelId]: true }));
+    try {
+      const response = await fetch("/api/channels", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channelId, isMonitoring }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "Could not update monitoring status.");
+      showToast({ title: isMonitoring ? "Monitoring enabled" : "Monitoring paused", description: channel?.title, variant: "success" });
+      router.refresh();
+    } catch (error) {
+      setMonitoringOverrides((current) => ({ ...current, [channelId]: previous }));
+      showToast({ title: "Could not update monitoring", description: error instanceof Error ? error.message : "Please try again.", variant: "error" });
+    } finally {
+      setMonitoringPending((current) => ({ ...current, [channelId]: false }));
+    }
+  }
+
   async function fetchContent(channelId: string) {
+    const previousState = states[channelId];
     setStates((previous) => ({ ...previous, [channelId]: { status: "pending", startedAt: new Date().toISOString(), completedAt: null, videosStored: 0, errorMessage: null } }));
     try {
       const response = await fetch(`/api/channels/${encodeURIComponent(channelId)}/fetch`, { method: "POST" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 409) {
+          markRunning();
+          void refreshDailyUpdate();
+          setStates((previous) => {
+            const next = { ...previous };
+            if (previousState) next[channelId] = previousState;
+            else delete next[channelId];
+            return next;
+          });
+          showToast({ title: "Daily update in progress", description: result.error ?? "Wait for the daily update to finish before fetching content.", variant: "info" });
+          return;
+        }
         setStates((previous) => ({ ...previous, [channelId]: { ...previous[channelId], status: "failed", errorMessage: result.error ?? "Could not start fetch." } }));
         return;
       }
@@ -132,8 +205,9 @@ export function ChannelManager({ channels, fetchStates = {}, showList = true, sh
   return <>
     {showButton && <button className="outline-button" onClick={() => { setError(""); setOpen(true); }}>+ Add channel</button>}
     {showList && <>
+      <div className="channel-monitoring-cap" role="status">Active monitoring: <strong>{monitoredCount}/{MAX_MONITORED_CHANNELS}</strong></div>
       <div className="channel-grid">
-        {channels.map((channel) => <ChannelProfileCard key={channel.youtubeChannelId} channel={channel} state={states[channel.youtubeChannelId]} onFetch={fetchContent} onRemove={remove} />)}
+        {channels.map((channel) => <ChannelProfileCard key={channel.youtubeChannelId} channel={channel} state={states[channel.youtubeChannelId]} onFetch={fetchContent} onRemove={remove} onToggleMonitoring={toggleMonitoring} monitoringPending={monitoringPending[channel.youtubeChannelId] ?? false} isMonitoring={monitoringOverrides[channel.youtubeChannelId] ?? channel.isMonitoring} canEnableMonitoring={canEnableMonitoring} dailyUpdateRunning={dailyUpdateRunning} />)}
       </div>
       {!channels.length && <div className="empty-state"><strong>No channels followed yet</strong><p>Add a YouTube channel to start building your digest.</p></div>}
     </>}

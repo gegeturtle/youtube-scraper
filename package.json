@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@types/pg": "^8.23.1",
+    "@vercel/schedules": "^0.0.3",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",

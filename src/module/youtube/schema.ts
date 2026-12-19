@@ -29,7 +29,9 @@ export const followedChannelSchema = z.object({
   thumbnailUrl: z.string().nullable(),
   subscriberCount: z.string().nullable(),
   videoCount: z.string().nullable(),
+  storedVideoCount: z.coerce.number().int().nonnegative().default(0),
   uploadsPlaylistId: z.string().nullable(),
+  isMonitoring: z.boolean(),
   addedAt: z.date(),
 });
 export type FollowedChannel = z.infer<typeof followedChannelSchema>;

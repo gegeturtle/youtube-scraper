@@ -53,11 +53,23 @@ export async function requestAnalysisModel(input: {
   timeoutMs: number;
 }) {
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const requestPayload = {
+    systemInstruction: { parts: [{ text: analyticsSystemPrompt }] },
+    contents: [{
+      role: "user",
+      parts: [
+        { text: input.prompt },
+        ...(input.videoUrl ? [{ fileData: { fileUri: input.videoUrl, mimeType: "video/*" } }] : []),
+      ],
+    }],
+  };
   const requestLog = await db.query<{ id: string }>(
     "INSERT INTO video_analysis_requests (video_id, fetch_run_id, daily_ranking_summary_id, stage, model, prompt, status) VALUES ($1,$2,$3,$4,$5,$6,'running') RETURNING id",
-    [input.videoId ?? null, input.fetchRunId ?? null, input.dailyRankingSummaryId ?? null, input.stage, model, input.prompt],
+    [input.videoId ?? null, input.fetchRunId ?? null, input.dailyRankingSummaryId ?? null, input.stage, model, JSON.stringify(requestPayload)],
   );
   const requestId = requestLog.rows[0].id;
+  let responseStatus: number | null = null;
+  let responseBodyForLog: string | null = null;
 
   try {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -65,20 +77,13 @@ export async function requestAnalysisModel(input: {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
       method: "POST",
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: analyticsSystemPrompt }] },
-        contents: [{
-          role: "user",
-          parts: [
-            { text: input.prompt },
-            ...(input.videoUrl ? [{ fileData: { fileUri: input.videoUrl, mimeType: "video/*" } }] : []),
-          ],
-        }],
-      }),
+      body: JSON.stringify(requestPayload),
       cache: "no-store",
       signal: AbortSignal.timeout(Math.max(1, Math.min(120_000, input.timeoutMs))),
     });
+    responseStatus = response.status;
     const responseBody = await response.text();
+    responseBodyForLog = responseBody.slice(0, 50000);
     let payload: GeminiResponse | null = null;
     try { payload = JSON.parse(responseBody) as GeminiResponse; } catch { /* Preserve malformed provider output in the request log. */ }
     if (!response.ok) {
@@ -105,8 +110,10 @@ export async function requestAnalysisModel(input: {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Gemini request failed.";
     await db.query(
-      "UPDATE video_analysis_requests SET status='failed', error_message=$2, completed_at=NOW() WHERE id=$1 AND status='running'",
-      [requestId, message.slice(0, 2000)],
+      `UPDATE video_analysis_requests SET status='failed', http_status=COALESCE($3, http_status),
+       response_text=COALESCE($4, response_text), error_message=$2, completed_at=NOW()
+       WHERE id=$1 AND status='running'`,
+      [requestId, message.slice(0, 2000), responseStatus, responseBodyForLog],
     );
     throw error;
   }

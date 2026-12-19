@@ -3,10 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/component/toast";
+import { DailyUpdateGuardedButton } from "@/component/daily-update-guarded-button";
+import { DAILY_UPDATE_BUSY_MESSAGE } from "@/module/scheduled-update/constants";
+import { useDailyUpdateStatus } from "@/module/scheduled-update/daily-update-status";
 
 export function RankingTriggerButton() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { markRunning, refresh } = useDailyUpdateStatus();
   const [pending, setPending] = useState(false);
 
   async function triggerRanking() {
@@ -22,6 +26,10 @@ export function RankingTriggerButton() {
       });
       router.refresh();
     } catch (error) {
+      if (error instanceof Error && error.message.includes(DAILY_UPDATE_BUSY_MESSAGE)) {
+        markRunning();
+        void refresh();
+      }
       showToast({ title: "Could not refresh summary", description: error instanceof Error ? error.message : "Please try again.", variant: "error" });
     } finally {
       setPending(false);
@@ -29,8 +37,8 @@ export function RankingTriggerButton() {
   }
 
   return <div className="ranking-trigger">
-    <button className="outline-button" type="button" onClick={triggerRanking} disabled={pending}>
+    <DailyUpdateGuardedButton pending={pending} onClick={triggerRanking}>
       <span className="icon" aria-hidden="true">↻</span>{pending ? "Refreshing…" : "Refresh Summary"}
-    </button>
+    </DailyUpdateGuardedButton>
   </div>;
 }
