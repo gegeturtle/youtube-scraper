@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { loginAction } from "./actions";
-import { getSessionUserId } from "@/lib/session";
+import { getSessionUserId } from "@/module/user/session";
 
-export const instant = false;
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getSessionUserId()) redirect("/");
