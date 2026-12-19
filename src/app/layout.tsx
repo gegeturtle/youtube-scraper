@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FloatingScrollbar } from "@/component/floating-scrollbar";
+import { ToastProvider } from "@/component/toast";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "devdigest — developer tech, distilled", description: "A daily digest of the developer tools and AI videos worth watching." };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  return <html lang="en" className="h-full antialiased"><body className="min-h-full flex flex-col"><Suspense fallback={<div className="app-loading" aria-label="Loading" />}>{children}</Suspense><FloatingScrollbar /></body></html>;
+  return <html lang="en" className="h-full antialiased"><body className="min-h-full flex flex-col"><ToastProvider><Suspense fallback={<div className="app-loading" aria-label="Loading" />}>{children}</Suspense><FloatingScrollbar /></ToastProvider></body></html>;
 }
