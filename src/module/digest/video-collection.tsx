@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import type { DigestVideo } from "@/module/analytics/repository";
 
 function accentForTopic(topic: string) {
@@ -25,6 +25,11 @@ function formatDuration(duration: string | null) {
 }
 
 const publishedFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const statisticsFormatter = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+function formatCount(value: string | null) {
+  return value === null ? null : statisticsFormatter.format(BigInt(value));
+}
 
 export function VideoCollection({ videos }: { videos: DigestVideo[] }) {
   const [query, setQuery] = useState("");
@@ -55,32 +60,49 @@ export function VideoCollection({ videos }: { videos: DigestVideo[] }) {
         const accent = accentForTopic(video.topicTags[0] ?? "other");
         const duration = formatDuration(video.duration);
         const isExpanded = expanded === video.id;
-        return <article className="video-card" key={video.id}>
-          <a className="video-thumb-link" href={video.videoUrl} target="_blank" rel="noreferrer" aria-label={"Watch " + video.title + " on YouTube"}>
-            <div className={"video-thumb " + accent}>
+        const toggleExpanded = () => setExpanded(isExpanded ? null : video.id);
+        const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+          if (event.target instanceof Element && event.target.closest("a, button")) return;
+          toggleExpanded();
+        };
+        return <article className={"video-card" + (isExpanded ? " expanded" : "")} key={video.id} onClick={handleCardClick}>
+          <div className="video-card-main">
+            <div className="video-media">
+              <a className="video-thumb-link" href={video.videoUrl} target="_blank" rel="noreferrer" aria-label={"Watch " + video.title + " on YouTube"}>
+                <div className={"video-thumb " + accent}>
               {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" /> : <span className="thumb-grid" />}
               <span className="play">▶</span>{duration && <span className="duration">{duration}</span>}
+                </div>
+              </a>
             </div>
-          </a>
           <div className="video-body">
             <div className="video-topline">
-              {video.topicTags.slice(0, 2).map((tag) => <span className={"topic-tag " + accentForTopic(tag)} key={tag}>{tag}</span>)}
-              <span className="video-date">{publishedFormatter.format(new Date(video.publishedAt))}</span>
+              <span className="video-date">PUBLISHED {publishedFormatter.format(new Date(video.publishedAt))}</span>
             </div>
             <h3><a className="video-title-link" href={video.videoUrl} target="_blank" rel="noreferrer">{video.title}</a></h3>
             <div className="channel-line">
               {video.channelThumbnail ? <img className="channel-avatar-image" src={video.channelThumbnail} alt="" loading="lazy" /> : <span className={"channel-avatar " + accent}>{video.channel.slice(0, 2).toUpperCase()}</span>}
-              <span>{video.channel}</span><span className="divider" /><span>AI summary</span>
+              <span>{video.channel}</span>
             </div>
             <p className="video-summary">{video.summary}</p>
-            {isExpanded && <div className="expanded-details">
-              <strong>Key points</strong><ul>{video.keyPoints.map((point) => <li key={point}>{point}</li>)}</ul>
-              {!!video.products.length && <><strong>Mentioned products</strong><div className="tool-row">{video.products.map((product) => <span key={product}>{product}</span>)}</div></>}
-              <div className="topic-tags-row">{video.topicTags.map((tag) => <span className={"topic-tag " + accentForTopic(tag)} key={tag}>{tag}</span>)}</div>
+            {!!video.topicTags.length && <div className="highlight-tags" aria-label="Popular video tags">
+              {video.topicTags.slice(0, 3).map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}
             </div>}
-            <button className="read-button" onClick={() => setExpanded(isExpanded ? null : video.id)}>{isExpanded ? "Collapse summary" : "Read summary"}<span>→</span></button>
+              {(video.viewCount !== null || video.likeCount !== null || video.commentCount !== null) && <div className="video-statistics" aria-label="YouTube video statistics">
+                {video.viewCount !== null && <span><strong>{formatCount(video.viewCount)}</strong> views</span>}
+                {video.likeCount !== null && <span><strong>{formatCount(video.likeCount)}</strong> likes</span>}
+                {video.commentCount !== null && <span><strong>{formatCount(video.commentCount)}</strong> comments</span>}
+              </div>}
           </div>
-          <button className="bookmark" aria-label={"Save " + video.title}>♧</button>
+          </div>
+          {isExpanded && <div className="expanded-details">
+            <div className="detail-group"><strong>Key points</strong><ul>{video.keyPoints.map((point) => <li key={point}>{point}</li>)}</ul></div>
+            {!!video.products.length && <div className="detail-group"><strong>Mentioned products</strong><div className="tool-row">{video.products.map((product) => <span key={product}>{product}</span>)}</div></div>}
+            {!!video.topicTags.length && <div className="detail-group"><strong>YouTube tags</strong><div className="topic-tags-row">{video.topicTags.map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}</div></div>}
+          </div>}
+          <div className="video-card-toggle-row">
+            <button className="read-button" aria-expanded={isExpanded} onClick={toggleExpanded}>{isExpanded ? "Hide details ↑" : "View key points and tags ↓"}</button>
+          </div>
         </article>;
       })}
     </div>

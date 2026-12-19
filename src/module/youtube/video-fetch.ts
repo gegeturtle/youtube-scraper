@@ -12,6 +12,11 @@ const playlistResponse = z.object({
 const videosResponse = z.object({ items: z.array(z.object({
   id: z.string(),
   snippet: z.object({ publishedAt: z.string(), title: z.string(), channelTitle: z.string(), description: z.string().default(""), tags: z.array(z.string()).optional() }).passthrough(),
+  statistics: z.object({
+    viewCount: z.string().regex(/^\d+$/).optional(),
+    likeCount: z.string().regex(/^\d+$/).optional(),
+    commentCount: z.string().regex(/^\d+$/).optional(),
+  }).passthrough().optional(),
 }).passthrough()) });
 
 function redactKey(url: URL) {
@@ -69,10 +74,12 @@ export async function fetchAndStoreUploadPage(runId: string, channelId: string, 
     for (const video of videos.items) {
       const publishedAt = new Date(video.snippet.publishedAt);
       await db.query(
-        `INSERT INTO raw_videos (video_id, channel_id, published_at, raw_data)
-       VALUES ($1,$2,$3,$4::jsonb)
-       ON CONFLICT (video_id) DO UPDATE SET channel_id = EXCLUDED.channel_id, published_at = EXCLUDED.published_at, raw_data = EXCLUDED.raw_data, last_seen_at = NOW()`,
-        [video.id, channelId, publishedAt, JSON.stringify(video)],
+        `INSERT INTO raw_videos (video_id, channel_id, published_at, raw_data, view_count, like_count, comment_count)
+         VALUES ($1,$2,$3,$4::jsonb,$5::bigint,$6::bigint,$7::bigint)
+         ON CONFLICT (video_id) DO UPDATE SET channel_id = EXCLUDED.channel_id, published_at = EXCLUDED.published_at,
+           raw_data = EXCLUDED.raw_data, view_count = EXCLUDED.view_count, like_count = EXCLUDED.like_count,
+           comment_count = EXCLUDED.comment_count, last_seen_at = NOW()`,
+        [video.id, channelId, publishedAt, JSON.stringify(video), video.statistics?.viewCount ?? null, video.statistics?.likeCount ?? null, video.statistics?.commentCount ?? null],
       );
       stored += 1;
     }
