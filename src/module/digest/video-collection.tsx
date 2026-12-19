@@ -31,13 +31,39 @@ function formatCount(value: string | null) {
   return value === null ? null : statisticsFormatter.format(BigInt(value));
 }
 
-export function VideoCollection({ videos }: { videos: DigestCollectionVideo[] }) {
+export function VideoCollection({ videos, rankingIsForToday }: { videos: DigestCollectionVideo[]; rankingIsForToday: boolean }) {
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("All topics");
   const [sort, setSort] = useState("Top ranked");
   const [visibleCount, setVisibleCount] = useState(6);
   const [expanded, setExpanded] = useState<string | null>(null);
   const topics = useMemo(() => [...new Set(videos.flatMap((video) => video.topicTags))].sort((a, b) => a.localeCompare(b)), [videos]);
+  const tagStats = useMemo(() => {
+    const stats = new Map<string, { prevalence: number; scoreTotal: number; scoredVideoCount: number }>();
+    for (const video of videos) {
+      const videoTags = new Map(video.topicTags.map((tag) => [tag.trim().toLowerCase(), tag]));
+      for (const key of videoTags.keys()) {
+        const current = stats.get(key) ?? { prevalence: 0, scoreTotal: 0, scoredVideoCount: 0 };
+        current.prevalence++;
+        if (rankingIsForToday && video.rankPosition !== null && video.ranking) {
+          current.scoreTotal += video.ranking.finalScore;
+          current.scoredVideoCount++;
+        }
+        stats.set(key, current);
+      }
+    }
+    return stats;
+  }, [videos, rankingIsForToday]);
+  const sortTags = (tags: string[]) => [...tags].sort((a, b) => {
+    const first = tagStats.get(a.trim().toLowerCase());
+    const second = tagStats.get(b.trim().toLowerCase());
+    const firstAverage = first && first.scoredVideoCount ? first.scoreTotal / first.scoredVideoCount : null;
+    const secondAverage = second && second.scoredVideoCount ? second.scoreTotal / second.scoredVideoCount : null;
+    if (firstAverage !== null && secondAverage !== null && firstAverage !== secondAverage) return secondAverage - firstAverage;
+    if (firstAverage !== null && secondAverage === null) return -1;
+    if (firstAverage === null && secondAverage !== null) return 1;
+    return (second?.prevalence ?? 0) - (first?.prevalence ?? 0) || a.localeCompare(b);
+  });
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const result = videos.filter((video) => {
@@ -67,6 +93,7 @@ export function VideoCollection({ videos }: { videos: DigestCollectionVideo[] })
         const accent = accentForTopic(video.topicTags[0] ?? "other");
         const duration = formatDuration(video.duration);
         const isExpanded = expanded === video.id;
+        const orderedTags = sortTags(video.topicTags);
         const toggleExpanded = () => setExpanded(isExpanded ? null : video.id);
         const handleCardClick = (event: MouseEvent<HTMLElement>) => {
           if (event.target instanceof Element && event.target.closest("a, button")) return;
@@ -94,7 +121,7 @@ export function VideoCollection({ videos }: { videos: DigestCollectionVideo[] })
             </div>
             <p className="video-summary">{video.summary}</p>
             {!!video.topicTags.length && <div className="highlight-tags" aria-label="Popular video tags">
-              {video.topicTags.slice(0, 3).map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}
+                {orderedTags.slice(0, 3).map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}
             </div>}
               {(video.viewCount !== null || video.likeCount !== null || video.commentCount !== null) && <div className="video-statistics" aria-label="YouTube video statistics">
                 {video.viewCount !== null && <span><strong>{formatCount(video.viewCount)}</strong> views</span>}
@@ -106,7 +133,7 @@ export function VideoCollection({ videos }: { videos: DigestCollectionVideo[] })
           {isExpanded && <div className="expanded-details">
             <div className="detail-group"><strong>Key points</strong><ul>{video.keyPoints.map((point) => <li key={point}>{point}</li>)}</ul></div>
             {!!video.products.length && <div className="detail-group"><strong>Mentioned products</strong><div className="tool-row">{video.products.map((product) => <span key={product}>{product}</span>)}</div></div>}
-            {!!video.topicTags.length && <div className="detail-group"><strong>YouTube tags</strong><div className="topic-tags-row">{video.topicTags.map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}</div></div>}
+            {!!video.topicTags.length && <div className="detail-group"><strong>YouTube tags</strong><div className="topic-tags-row">{orderedTags.map((tag) => <span className="topic-tag" key={tag}>{tag}</span>)}</div></div>}
           </div>}
           <div className="video-card-toggle-row">
             <button className="read-button" aria-expanded={isExpanded} onClick={toggleExpanded}>{isExpanded ? "Hide details ↑" : "View key points and tags ↓"}</button>

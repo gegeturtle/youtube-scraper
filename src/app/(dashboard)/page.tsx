@@ -7,7 +7,7 @@ import { RankingTriggerButton } from "@/module/ranking/ranking-trigger";
 const dateFormatter = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
 async function DigestContent() {
-  const { dailyRanking, videos } = await getDigestCollection();
+  const { dailyRanking, videos, rankingIsForToday } = await getDigestCollection();
   const latestVideos = [...videos].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   const topics = [...new Set(videos.flatMap((video) => video.topicTags))];
   return <>
@@ -31,7 +31,7 @@ async function DigestContent() {
         </div>
       </div>
     </section>
-    <VideoCollection videos={videos} />
+    <VideoCollection videos={videos} rankingIsForToday={rankingIsForToday} />
   </>;
 }
 

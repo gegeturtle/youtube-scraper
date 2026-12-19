@@ -144,6 +144,7 @@ export async function getLatestDailyRanking() {
 export async function getDigestCollection(): Promise<{
   videos: DigestCollectionVideo[];
   dailyRanking: DailyRankingSummary | null;
+  rankingIsForToday: boolean;
 }> {
   const [dailyRanking, currentVideos] = await Promise.all([
     getLatestDailyRanking(),
@@ -160,7 +161,11 @@ export async function getDigestCollection(): Promise<{
     if (b.rankPosition !== null) return 1;
     return Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id);
   });
-  return { videos, dailyRanking };
+  return {
+    videos,
+    dailyRanking,
+    rankingIsForToday: dailyRanking?.rankingDate === jakartaDate(new Date()),
+  };
 }
 
 export async function createTodayRanking(): Promise<{ created: boolean; summary: DailyRankingSummary }> {
