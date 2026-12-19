@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type MouseEvent } from "react";
-import type { DigestVideo } from "@/module/analytics/repository";
+import type { DigestCollectionVideo } from "@/module/analytics/repository";
 
 function accentForTopic(topic: string) {
   const normalized = topic.toLowerCase();
@@ -31,10 +31,10 @@ function formatCount(value: string | null) {
   return value === null ? null : statisticsFormatter.format(BigInt(value));
 }
 
-export function VideoCollection({ videos }: { videos: DigestVideo[] }) {
+export function VideoCollection({ videos }: { videos: DigestCollectionVideo[] }) {
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("All topics");
-  const [sort, setSort] = useState("Most recent");
+  const [sort, setSort] = useState("Top ranked");
   const [visibleCount, setVisibleCount] = useState(6);
   const [expanded, setExpanded] = useState<string | null>(null);
   const topics = useMemo(() => [...new Set(videos.flatMap((video) => video.topicTags))].sort((a, b) => a.localeCompare(b)), [videos]);
@@ -45,15 +45,22 @@ export function VideoCollection({ videos }: { videos: DigestVideo[] }) {
       const searchable = [video.title, video.channel, video.summary, ...video.keyPoints, ...video.products, ...video.topicTags].join(" ").toLowerCase();
       return matchesTopic && searchable.includes(normalizedQuery);
     });
-    return sort === "Oldest first" ? [...result].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt)) : [...result].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    if (sort === "Oldest first") return [...result].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt));
+    if (sort === "Most recent") return [...result].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    return [...result].sort((a, b) => {
+      if (a.rankPosition !== null && b.rankPosition !== null) return a.rankPosition - b.rankPosition;
+      if (a.rankPosition !== null) return -1;
+      if (b.rankPosition !== null) return 1;
+      return Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id);
+    });
   }, [query, topic, sort, videos]);
 
   return <section className="collection-section">
-    <div className="section-heading"><div><div className="section-kicker plain">YOUR COLLECTION <span className="collection-count">{videos.length}</span></div><h2>Latest from your channels</h2></div></div>
+    <div className="section-heading"><div><div className="section-kicker plain">YOUR COLLECTION <span className="collection-count">{videos.length}</span></div><h2>Videos worth watching</h2></div></div>
     <div className="toolbar">
       <label className="search-box"><span className="icon" aria-hidden="true">⌕</span><input value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(6); }} placeholder="Search videos, tools, channels..." /></label>
       <select value={topic} onChange={(event) => { setTopic(event.target.value); setVisibleCount(6); }} aria-label="Filter by topic"><option>All topics</option>{topics.map((item) => <option key={item}>{item}</option>)}</select>
-      <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort videos"><option>Most recent</option><option>Oldest first</option></select>
+      <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort videos"><option>Top ranked</option><option>Most recent</option><option>Oldest first</option></select>
     </div>
     <div className="video-list">
       {filtered.slice(0, visibleCount).map((video) => {
@@ -78,6 +85,7 @@ export function VideoCollection({ videos }: { videos: DigestVideo[] }) {
           <div className="video-body">
             <div className="video-topline">
               <span className="video-date">PUBLISHED {publishedFormatter.format(new Date(video.publishedAt))}</span>
+                {video.rankPosition !== null && <span className="video-rank-score" title="Saved position in the latest daily ranking">Rank #{video.rankPosition}</span>}
             </div>
             <h3><a className="video-title-link" href={video.videoUrl} target="_blank" rel="noreferrer">{video.title}</a></h3>
             <div className="channel-line">
