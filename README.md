@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dev Digest
 
-## Getting Started
+Dev Digest fetches recent uploads from followed YouTube channels, checks that each video is available and relevant to software developers, then stores a short analysis for eligible videos.
 
-First, run the development server:
+## Video analysis
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The analytics module uses Google's Gemini Interactions API. Set <code>GEMINI_API_KEY</code> and choose a model available to that key with <code>GEMINI_MODEL</code>. Each inference sends the target YouTube URL as a video input and enables Gemini URL Context. Google Search grounding is not enabled because it is unavailable on the Gemini API free tier for Gemini 3 models.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Each newly fetched video first gets an eligibility model request. Only videos that pass this gate get a second model request:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. The eligibility prompt asks the model to fetch the exact YouTube URL, inspect its transcript or captions, and return timestamped transcript evidence. It excludes videos that are unrelated to software development or whose video/transcript cannot be accessed.
+2. Only videos passing that check get the analysis prompt. It requests a one-sentence summary, 3–5 key points, explicitly mentioned products, and topic tags.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The prompts live in <code>src/module/analytics/prompts.ts</code>. Each request prompt, model response, status, and error is stored in <code>video_analysis_requests</code>. Completed, relevant, transcript-available analyses are the only records queried by the digest page. Excluded, unavailable, and failed analyses stay out of the digest. A later fetch retries failed analyses; completed or excluded videos are not analyzed again.
 
-## Learn More
+Gemini currently documents direct YouTube URL input as a preview feature available at no charge; pricing and rate limits may change. Check the [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) for the selected project and model. See [video understanding](https://ai.google.dev/gemini-api/docs/video-understanding) and [URL Context](https://ai.google.dev/gemini-api/docs/url-context).
 
-To learn more about Next.js, take a look at the following resources:
+## Local setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Install dependencies with <strong>npm install</strong>.
+2. Copy <code>.env.example</code> to <code>.env</code> and set the database credentials, <code>SESSION_SECRET</code>, <code>YOUTUBE_API_KEY</code>, and <code>GEMINI_API_KEY</code>.
+3. Start the local database with <strong>docker compose up -d</strong>.
+4. Apply migrations with <strong>npm run db:migrate -- local</strong>.
+5. Start the app with <strong>npm run dev</strong>, sign in, add channels, and choose <strong>Fetch content</strong>.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set <code>GEMINI_MODEL</code> to another model supported by the Gemini API if needed.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Before deploying, configure the production environment variables and apply migrations with <strong>npm run db:migrate -- prod</strong>.

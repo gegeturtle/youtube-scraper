@@ -9,7 +9,10 @@ const playlistResponse = z.object({
     snippet: z.object({ publishedAt: z.string(), resourceId: z.object({ videoId: z.string() }) }).passthrough(),
   }).passthrough()),
 });
-const videosResponse = z.object({ items: z.array(z.object({ id: z.string(), snippet: z.object({ publishedAt: z.string() }).passthrough() }).passthrough()) });
+const videosResponse = z.object({ items: z.array(z.object({
+  id: z.string(),
+  snippet: z.object({ publishedAt: z.string(), title: z.string(), channelTitle: z.string(), description: z.string().default("") }).passthrough(),
+}).passthrough()) });
 
 function redactKey(url: URL) {
   const safe = new URL(url);
@@ -50,11 +53,19 @@ export async function fetchAndStoreUploadPage(runId: string, channelId: string, 
     return true;
   });
   const ids = recentItems.map((item) => item.snippet.resourceId.videoId);
+  let videosForAnalysis: { videoId: string; title: string; channel: string; description: string; videoUrl: string }[] = [];
   if (ids.length) {
     const videosUrl = new URL("https://youtube.googleapis.com/youtube/v3/videos");
     videosUrl.searchParams.set("part", "snippet,contentDetails,statistics,status,topicDetails,recordingDetails");
     videosUrl.searchParams.set("id", ids.join(","));
     const videos = videosResponse.parse(await requestYouTube(runId, videosUrl, apiKey));
+    videosForAnalysis = videos.items.map((video) => ({
+      videoId: video.id,
+      title: video.snippet.title,
+      channel: video.snippet.channelTitle,
+      description: video.snippet.description,
+      videoUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`,
+    }));
     for (const video of videos.items) {
       const publishedAt = new Date(video.snippet.publishedAt);
     await db.query(
@@ -67,7 +78,7 @@ export async function fetchAndStoreUploadPage(runId: string, channelId: string, 
     }
   }
   if (stored > 0) await db.query("UPDATE channel_fetch_runs SET videos_stored = videos_stored + $2 WHERE id = $1", [runId, stored]);
-  return { nextPageToken: reachedCutoff ? undefined : page.nextPageToken, done: reachedCutoff || !page.nextPageToken };
+  return { nextPageToken: reachedCutoff ? undefined : page.nextPageToken, done: reachedCutoff || !page.nextPageToken, videos: videosForAnalysis };
 }
 
 export async function setFetchRunStatus(runId: string, status: "running" | "completed" | "failed", errorMessage?: string) {
