@@ -10,5 +10,5 @@ export const instant = false;
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const user = await getSessionUsername();
   if (!user) redirect("/login");
-  return <UserProvider user={user}><div className="app-shell"><AppSidebar user={user} /><main className="main-content"><AppHeader user={user} />{children}</main></div></UserProvider>;
+  return <UserProvider user={user}><div className="app-shell"><AppSidebar /><main className="main-content"><AppHeader />{children}</main></div></UserProvider>;
 }

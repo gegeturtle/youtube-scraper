@@ -2,11 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import type { User } from "@/module/user/schema";
+import { useCurrentUser } from "@/module/user/user-provider";
 
 const titles: Record<string, string> = { "/": "Digest", "/channels": "Channels", "/history": "History" };
 
-export function AppHeader({ user }: { user: User }) {
+export function AppHeader() {
+  const user = useCurrentUser();
   const title = titles[usePathname()] ?? "Workspace";
   useEffect(() => {
     const refresh = () => { void fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" }); };
