@@ -1,7 +1,10 @@
 import { PageHeading } from "@/component/page-heading";
-import { videos } from "@/module/digest/video-data";
+import { ChannelManager } from "@/module/channel/channel-manager";
+import { getSessionUserId } from "@/module/user/session";
+import { listFollowedChannels } from "@/module/channel/repository";
 
-export default function ChannelsPage() {
-  const channels = ["The Prime Time", "Theo - t3.gg", "Fireship", "Lee Robinson", "The DevOps Guy", "Latent Space"];
-  return <><PageHeading title="Channels" description="The sources powering your developer digest." action={<button className="outline-button">+ Add channel</button>} /><section className="page-content"><div className="simple-grid">{channels.map((channel, index) => <div className="channel-card" key={channel}><div className={`channel-avatar large ${videos[index].accent}`}>{videos[index].initials}</div><div><h3>{channel}</h3><p>{index + 3} new videos this week</p></div><span className="check">✓</span></div>)}</div></section></>;
+export default async function ChannelsPage() {
+  const userId = await getSessionUserId();
+  const channels = userId ? await listFollowedChannels(userId) : [];
+  return <><PageHeading title="Channels" description="The sources powering your developer digest." action={<ChannelManager channels={channels} showList={false} />} /><section className="page-content"><ChannelManager channels={channels} showButton={false} /></section></>;
 }
