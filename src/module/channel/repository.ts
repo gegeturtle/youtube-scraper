@@ -32,3 +32,51 @@ export async function removeFollowedChannel(channelId: string) {
   const result = await db.query("DELETE FROM followed_channels WHERE youtube_channel_id = $1", [channelId]);
   return (result.rowCount ?? 0) > 0;
 }
+
+export async function getChannelFetchState() {
+  const result = await db.query<{ channel_id: string; status: string; started_at: Date; completed_at: Date | null; videos_stored: number; error_message: string | null }>(
+    `SELECT DISTINCT ON (channel_id) channel_id, status, started_at, completed_at, videos_stored, error_message
+     FROM channel_fetch_runs ORDER BY channel_id, started_at DESC`,
+  );
+  return Object.fromEntries(result.rows.map((row) => [row.channel_id, {
+    status: row.status, startedAt: row.started_at.toISOString(), completedAt: row.completed_at?.toISOString() ?? null,
+    videosStored: row.videos_stored, errorMessage: row.error_message,
+  }]));
+}
+
+export async function createFetchRun(channelId: string) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [channelId]);
+    const existing = await client.query<{ id: string; status: string; started_at: Date }>(
+      "SELECT id, status, started_at FROM channel_fetch_runs WHERE channel_id = $1 AND status IN ('pending','running') ORDER BY started_at DESC LIMIT 1",
+      [channelId],
+    );
+    if (existing.rows[0]) { await client.query("COMMIT"); return { ...existing.rows[0], duplicate: true }; }
+    const inserted = await client.query<{ id: string; started_at: Date }>(
+      "INSERT INTO channel_fetch_runs (channel_id, status, window_start) VALUES ($1,'pending',NOW() - INTERVAL '30 days') RETURNING id, started_at",
+      [channelId],
+    );
+    await client.query("COMMIT");
+    return { ...inserted.rows[0], status: "pending", duplicate: false };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function getChannelForFetch(channelId: string) {
+  const result = await db.query<{ youtube_channel_id: string; uploads_playlist_id: string | null }>(
+    "SELECT youtube_channel_id, uploads_playlist_id FROM followed_channels WHERE youtube_channel_id = $1", [channelId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function updateFetchRunWorkflowId(runId: string, workflowRunId: string) {
+  await db.query("UPDATE channel_fetch_runs SET workflow_run_id = $2 WHERE id = $1", [runId, workflowRunId]);
+}
+
+export async function failFetchRun(runId: string, message: string) {
+  await db.query("UPDATE channel_fetch_runs SET status='failed', completed_at=NOW(), error_message=$2 WHERE id=$1 AND status='pending'", [runId, message]);
+}

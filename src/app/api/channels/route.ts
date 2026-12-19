@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUserId } from "@/module/user/session";
-import { addFollowedChannel, listFollowedChannels } from "@/module/channel/repository";
+import { addFollowedChannel, getChannelFetchState, listFollowedChannels } from "@/module/channel/repository";
 import { channelUrlSchema } from "@/module/youtube/schema";
 import { fetchChannelProfile } from "@/module/youtube/provider";
 
 export async function GET() {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
-  return NextResponse.json({ channels: await listFollowedChannels() });
+  return NextResponse.json({ channels: await listFollowedChannels(), fetchStates: await getChannelFetchState() });
 }
 
 export async function POST(request: Request) {
