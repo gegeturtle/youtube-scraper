@@ -4,7 +4,7 @@ Dev Digest fetches recent uploads from followed YouTube channels, checks that ea
 
 ## Video analysis
 
-The analytics module uses Google's Gemini Interactions API. Set <code>GEMINI_API_KEY</code> and choose a model available to that key with <code>GEMINI_MODEL</code>. Each inference sends the target YouTube URL as a video input and enables Gemini URL Context. Google Search grounding is not enabled because it is unavailable on the Gemini API free tier for Gemini 3 models.
+The analytics module uses Google's Gemini Interactions API. Set <code>GEMINI_API_KEY</code> and configure the ordered model list in <code>GEMINI_MODELS</code>. Requests rotate across Gemini 3.5 Flash-Lite, 3.6 Flash, and 3.8 Flash. A 429 quota response retries that inference on the next model; each attempt is logged separately. Each inference sends the target YouTube URL as a video input and enables Gemini URL Context. Google Search grounding is not enabled because it is unavailable on the Gemini API free tier for Gemini 3 models.
 
 Each newly fetched video first gets an eligibility model request. Only videos that pass this gate get a second model request:
 
@@ -23,6 +23,6 @@ Gemini currently documents direct YouTube URL input as a preview feature availab
 4. Apply migrations with <strong>npm run db:migrate -- local</strong>.
 5. Start the app with <strong>npm run dev</strong>, sign in, add channels, and choose <strong>Fetch content</strong>.
 
-Set <code>GEMINI_MODEL</code> to another model supported by the Gemini API if needed.
+Set <code>GEMINI_MODELS</code> to a comma-separated ordered list of models supported by your Gemini API project if needed.
 
 Before deploying, configure the production environment variables and apply migrations with <strong>npm run db:migrate -- prod</strong>.

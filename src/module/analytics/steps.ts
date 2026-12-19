@@ -91,6 +91,5 @@ export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, 
       [videoId, message.slice(0, 2000)],
     );
     if (requestId) await markRequestInvalid(requestId, message);
-    throw error;
   }
 }

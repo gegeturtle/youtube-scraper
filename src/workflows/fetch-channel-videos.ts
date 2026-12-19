@@ -19,7 +19,6 @@ export async function fetchChannelVideos(runId: string, channelId: string, uploa
     for (let index = 0; index < videos.length; index++) {
       const video = videos[index];
       const gate = await checkVideoRelevance(runId, video.videoId, video.context);
-      if (gate === "failed") throw new Error("Video analysis stopped after a model request failed. Check the analysis request log before retrying.");
       if (gate === "eligible") {
         await sleep("5s");
         await analyzeRelevantVideo(runId, video.videoId, video.context);
