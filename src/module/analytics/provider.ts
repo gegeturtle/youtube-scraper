@@ -44,17 +44,18 @@ function responseText(payload: GeminiResponse | null) {
 }
 
 export async function requestAnalysisModel(input: {
-  videoId: string;
-  fetchRunId: string;
-  stage: "relevance" | "analysis";
+  videoId?: string | null;
+  fetchRunId?: string | null;
+  dailyRankingSummaryId?: string | null;
+  stage: "relevance" | "analysis" | "daily_summary_source" | "daily_summary_synthesis";
   prompt: string;
-  videoUrl: string;
+  videoUrl?: string;
   timeoutMs: number;
 }) {
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const requestLog = await db.query<{ id: string }>(
-    "INSERT INTO video_analysis_requests (video_id, fetch_run_id, stage, model, prompt, status) VALUES ($1,$2,$3,$4,$5,'running') RETURNING id",
-    [input.videoId, input.fetchRunId, input.stage, model, input.prompt],
+    "INSERT INTO video_analysis_requests (video_id, fetch_run_id, daily_ranking_summary_id, stage, model, prompt, status) VALUES ($1,$2,$3,$4,$5,$6,'running') RETURNING id",
+    [input.videoId ?? null, input.fetchRunId ?? null, input.dailyRankingSummaryId ?? null, input.stage, model, input.prompt],
   );
   const requestId = requestLog.rows[0].id;
 
@@ -70,7 +71,7 @@ export async function requestAnalysisModel(input: {
           role: "user",
           parts: [
             { text: input.prompt },
-            { fileData: { fileUri: input.videoUrl, mimeType: "video/*" } },
+            ...(input.videoUrl ? [{ fileData: { fileUri: input.videoUrl, mimeType: "video/*" } }] : []),
           ],
         }],
       }),

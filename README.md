@@ -17,6 +17,8 @@ Gemini documents direct YouTube URL input as a preview feature currently availab
 
 ## Video ranking
 
+Refreshing the summary recalculates today's ranking, asks Gemini to inspect each of the top three video URLs, then synthesizes those video-grounded notes into one saved overview paragraph. Gemini accepts one YouTube URL as a video input per request, so summary generation uses three source requests and one synthesis request. These requests are logged in <code>video_analysis_requests</code> and the generated paragraph is stored on the daily ranking summary. Apply database migrations before using this feature.
+
 The daily ranking job scores completed, relevant videos using the pure scoring module in <code>src/module/ranking/ranking.ts</code>. It combines engagement (70% default) and average views per hour (30%), normalizes each against the median of the current eligible dataset, then applies a sigmoid recency multiplier. Benchmark data is recalculated from videos inside the 30-day recency window; no fixed or historical benchmark is used. Videos beyond the window are omitted from that day's ranking.
 
 The validated configuration defaults are: comment weight <code>3</code>, engagement weight <code>0.7</code>, recency window <code>30</code> days, decay steepness <code>12</code>, decay midpoint <code>10</code> days, and minimum recency multiplier <code>0</code>. Ranking results include per-video score breakdowns and execution metadata with adaptive benchmarks and sample counts.

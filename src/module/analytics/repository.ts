@@ -28,6 +28,7 @@ export type DailyRankingSummary = {
   rankingDate: string;
   referenceTimestamp: string;
   metadata: RankingExecutionMetadata;
+  content: string | null;
   videos: RankedDigestVideo[];
 };
 
@@ -106,8 +107,9 @@ async function getDailyRankingById(id: string): Promise<DailyRankingSummary | nu
     ranking_date: string;
     reference_timestamp: Date;
     metadata: RankingExecutionMetadata;
+    content: string | null;
   }>(
-    "SELECT id::text, ranking_date::text, reference_timestamp, metadata FROM daily_ranking_summaries WHERE id=$1",
+    "SELECT id::text, ranking_date::text, reference_timestamp, metadata, content FROM daily_ranking_summaries WHERE id=$1",
     [id],
   );
   const summary = summaryResult.rows[0];
@@ -125,12 +127,17 @@ async function getDailyRankingById(id: string): Promise<DailyRankingSummary | nu
     rankingDate: summary.ranking_date,
     referenceTimestamp: summary.reference_timestamp.toISOString(),
     metadata: summary.metadata,
+    content: summary.content,
     videos: entryResult.rows.map((entry) => ({
       ...entry.video_snapshot,
       rankPosition: entry.rank_position,
       ranking: entry.score_breakdown,
     })),
   };
+}
+
+export async function saveDailyRankingSummaryContent(summaryId: string, content: string | null) {
+  await db.query("UPDATE daily_ranking_summaries SET content=$2 WHERE id=$1", [summaryId, content]);
 }
 
 export async function getLatestDailyRanking() {

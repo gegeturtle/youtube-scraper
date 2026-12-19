@@ -24,7 +24,6 @@ async function DigestContent() {
     .map(([key, stats]) => ({ key, ...stats, averageScore: stats.scoreTotal / stats.videoCount }))
     .sort((a, b) => b.averageScore - a.averageScore || (tagPrevalence.get(b.key) ?? 0) - (tagPrevalence.get(a.key) ?? 0) || a.name.localeCompare(b.name))
     .slice(0, 3);
-  const overviewDescription = "Explore what it takes to build more resilient backend systems, discover how modern rendering techniques are pushing the boundaries of game development, and see how AI-powered tools are reshaping everyday engineering workflows. Today's digest brings together practical insights, emerging technologies, and fresh engineering perspectives to help you expand your technical knowledge, challenge familiar approaches, and stay ahead in an ever-evolving software development landscape.";
   const summaryDate = dailyRanking
     ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
         .format(new Date(`${dailyRanking.rankingDate}T00:00:00Z`))
@@ -35,7 +34,7 @@ async function DigestContent() {
       <div className="summary-grid">
         <div className="summary-lead">
           <div className="summary-title-row"><h2>{videos.length ? "Your developer digest is ready." : dailyRanking ? "No analyzed videos are available yet." : "Today’s ranking has not been calculated yet."}</h2></div>
-          <p>{overviewDescription}</p>
+          <p>{dailyRanking?.content ?? "Refresh the summary to generate today's overview from the top-ranked videos."}</p>
           <div className="summary-meta">
             <div className="summary-stat"><strong>{videos.length}</strong><span>analyzed</span></div>
             <div className="summary-stat"><strong>{dailyRanking?.videos.length ?? 0}</strong><span>ranked</span></div>
