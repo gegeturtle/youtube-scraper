@@ -8,6 +8,34 @@ type GeminiResponse = {
   promptFeedback?: { blockReason?: string };
 };
 
+type GeminiErrorResponse = {
+  error?: {
+    details?: Array<{ [key: string]: unknown }>;
+  };
+};
+
+export class GeminiRateLimitError extends Error {
+  constructor(message: string, public readonly retryAfterMs: number) {
+    super(message);
+    this.name = "GeminiRateLimitError";
+  }
+}
+
+function retryDelayMs(responseBody: string, retryAfterHeader: string | null) {
+  try {
+    const payload = JSON.parse(responseBody) as GeminiErrorResponse;
+    const retryInfo = payload.error?.details?.find((detail) => String(detail["@type"] ?? "").endsWith("RetryInfo"));
+    const duration = retryInfo?.retryDelay;
+    if (typeof duration === "string") {
+      const match = duration.match(/^(\d+(?:\.\d+)?)s$/);
+      if (match) return Math.ceil(Number(match[1]) * 1000);
+    }
+  } catch { /* Fall through to the Retry-After header or a safe default. */ }
+
+  const headerSeconds = Number(retryAfterHeader);
+  return Number.isFinite(headerSeconds) && headerSeconds > 0 ? Math.ceil(headerSeconds * 1000) : 60_000;
+}
+
 function responseText(payload: GeminiResponse | null) {
   return payload?.candidates
     ?.flatMap((candidate) => candidate.content?.parts ?? [])
@@ -21,6 +49,7 @@ export async function requestAnalysisModel(input: {
   stage: "relevance" | "analysis";
   prompt: string;
   videoUrl: string;
+  timeoutMs: number;
 }) {
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const requestLog = await db.query<{ id: string }>(
@@ -46,20 +75,22 @@ export async function requestAnalysisModel(input: {
         }],
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(Math.max(1, Math.min(120_000, input.timeoutMs))),
     });
     const responseBody = await response.text();
     let payload: GeminiResponse | null = null;
     try { payload = JSON.parse(responseBody) as GeminiResponse; } catch { /* Preserve malformed provider output in the request log. */ }
     if (!response.ok) {
       const providerMessage = responseBody.slice(0, 1200);
+      const delayMs = response.status === 429 ? retryDelayMs(responseBody, response.headers.get("retry-after")) : null;
       const message = response.status === 429
-        ? "Gemini quota/rate limit exceeded (429) on " + model + ". Check the AI Studio Rate limits page for this project's selected model. Provider response: " + providerMessage
+        ? "Gemini quota/rate limit exceeded (429) on " + model + "; retry after " + Math.ceil(delayMs! / 1000) + " seconds. Provider response: " + providerMessage
         : "Gemini request failed (" + response.status + ") on " + model + ": " + providerMessage;
       await db.query(
         "UPDATE video_analysis_requests SET status='failed', http_status=$2, response_text=$3, error_message=$4, completed_at=NOW() WHERE id=$1",
         [requestId, response.status, responseBody.slice(0, 50000), message],
       );
+      if (delayMs !== null) throw new GeminiRateLimitError(message, delayMs);
       throw new Error(message);
     }
 

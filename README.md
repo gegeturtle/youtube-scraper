@@ -6,7 +6,7 @@ Dev Digest fetches recent uploads from followed YouTube channels, checks that ea
 
 The analytics module uses Gemini's standard <code>generateContent</code> API with one configurable model, defaulting to <code>gemini-3.5-flash-lite</code>. It sends the public YouTube URL as a video input and uses the free-tier synchronous API. Gemini Batch API requires the paid tier, so this app does not use batching.
 
-Each new video is checked individually. Only videos that pass the eligibility check receive a second request for the digest analysis. The workflow spaces requests five seconds apart:
+Each new video is checked individually. Only videos that pass the eligibility check receive a second request for the digest analysis. Each stage has a 10-minute maximum including request time and any rate-limit waits, with up to two retries for Gemini 429 responses. The workflow reads `RetryInfo.retryDelay` (or the `Retry-After` header) and waits durably; if the delay or retry would exceed the stage limit, that video is marked failed and the workflow proceeds to the next video. The two stages together take at most about 20 minutes and five seconds for the inter-stage gap:
 
 1. The eligibility prompt asks the model to fetch the exact YouTube URL, inspect its transcript or captions, and return timestamped transcript evidence. It excludes videos that are unrelated to software development or whose video/transcript cannot be accessed.
 2. Only videos passing that check get the analysis prompt. It requests a one-sentence summary, 3–5 key points, explicitly mentioned products, and topic tags.

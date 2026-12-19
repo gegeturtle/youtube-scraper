@@ -1,12 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { buildAnalysisPrompt, buildRelevancePrompt, type VideoPromptContext } from "./prompts";
-import { markRequestInvalid, parseModelJson, requestAnalysisModel } from "./provider";
+import { GeminiRateLimitError, markRequestInvalid, parseModelJson, requestAnalysisModel } from "./provider";
 import { relevanceResultSchema, videoAnalysisResultSchema, type RelevanceResult, type VideoAnalysisResult } from "./schema";
 
-type GateOutcome = "eligible" | "excluded" | "unavailable" | "completed" | "failed";
+type GateStatus = "eligible" | "excluded" | "unavailable" | "completed" | "failed";
+export type GateOutcome = { status: GateStatus; retryAfterMs?: never; message?: never }
+  | { status: "rate_limited"; retryAfterMs: number; message: string };
 
-export async function checkVideoRelevance(fetchRunId: string, videoId: string, video: VideoPromptContext): Promise<GateOutcome> {
+export async function checkVideoRelevance(fetchRunId: string, videoId: string, video: VideoPromptContext, timeoutMs: number): Promise<GateOutcome> {
   "use step";
   const existing = await db.query<{ status: string; developer_relevant: boolean | null }>(
     "SELECT status, developer_relevant FROM video_analyses WHERE video_id=$1",
@@ -14,9 +16,9 @@ export async function checkVideoRelevance(fetchRunId: string, videoId: string, v
   );
   const current = existing.rows[0];
   if (current?.status === "completed" || current?.status === "excluded" || current?.status === "unavailable") {
-    return current.status === "completed" ? "completed" : current.status;
+    return { status: current.status === "completed" ? "completed" : current.status };
   }
-  if ((current?.status === "eligible" || current?.developer_relevant === true) && current?.status !== "checking") return "eligible";
+  if ((current?.status === "eligible" || current?.developer_relevant === true) && current?.status !== "checking") return { status: "eligible" };
 
   await db.query(
     "INSERT INTO video_analyses (video_id, status, failure_stage, error_message) VALUES ($1,'checking',NULL,NULL) " +
@@ -26,7 +28,7 @@ export async function checkVideoRelevance(fetchRunId: string, videoId: string, v
   const prompt = buildRelevancePrompt(video);
   let requestId: string | undefined;
   try {
-    const inference = await requestAnalysisModel({ videoId, fetchRunId, stage: "relevance", prompt, videoUrl: video.videoUrl });
+    const inference = await requestAnalysisModel({ videoId, fetchRunId, stage: "relevance", prompt, videoUrl: video.videoUrl, timeoutMs });
     requestId = inference.requestId;
     let parsed: RelevanceResult;
     try { parsed = relevanceResultSchema.parse(parseModelJson(inference.text)); }
@@ -43,26 +45,29 @@ export async function checkVideoRelevance(fetchRunId: string, videoId: string, v
         "transcript_evidence=$6::jsonb, model=$7, failure_stage=NULL, error_message=NULL, checked_at=NOW(), updated_at=NOW() WHERE video_id=$1",
       [videoId, status, parsed.developerRelevant, parsed.transcriptAvailable, parsed.reason, JSON.stringify(parsed.transcriptEvidence), inference.model],
     );
-    return status;
+    return { status };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Relevance check failed.";
+    if (error instanceof GeminiRateLimitError) {
+      return { status: "rate_limited", retryAfterMs: error.retryAfterMs, message };
+    }
     await db.query(
       "UPDATE video_analyses SET status='failed', failure_stage='relevance', error_message=$2, updated_at=NOW() WHERE video_id=$1",
       [videoId, message.slice(0, 2000)],
     );
     if (requestId) await markRequestInvalid(requestId, message);
-    return "failed";
+    return { status: "failed" };
   }
 }
 
-export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, video: VideoPromptContext) {
+export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, video: VideoPromptContext, timeoutMs: number): Promise<{ retryAfterMs?: number; message?: string }> {
   "use step";
   const existing = await db.query<{ status: string; developer_relevant: boolean | null }>(
     "SELECT status, developer_relevant FROM video_analyses WHERE video_id=$1",
     [videoId],
   );
   const current = existing.rows[0];
-  if (current?.status === "completed" || current?.developer_relevant !== true) return;
+  if (current?.status === "completed" || current?.developer_relevant !== true) return {};
 
   await db.query(
     "UPDATE video_analyses SET status='analyzing', failure_stage=NULL, error_message=NULL, updated_at=NOW() WHERE video_id=$1",
@@ -71,7 +76,7 @@ export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, 
   const prompt = buildAnalysisPrompt(video);
   let requestId: string | undefined;
   try {
-    const inference = await requestAnalysisModel({ videoId, fetchRunId, stage: "analysis", prompt, videoUrl: video.videoUrl });
+    const inference = await requestAnalysisModel({ videoId, fetchRunId, stage: "analysis", prompt, videoUrl: video.videoUrl, timeoutMs });
     requestId = inference.requestId;
     let parsed: VideoAnalysisResult;
     try { parsed = videoAnalysisResultSchema.parse(parseModelJson(inference.text)); }
@@ -88,10 +93,23 @@ export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, 
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Video analysis failed.";
+    if (error instanceof GeminiRateLimitError) {
+      return { retryAfterMs: error.retryAfterMs, message };
+    }
     await db.query(
       "UPDATE video_analyses SET status='failed', failure_stage='analysis', error_message=$2, updated_at=NOW() WHERE video_id=$1",
       [videoId, message.slice(0, 2000)],
     );
     if (requestId) await markRequestInvalid(requestId, message);
+    return {};
   }
+  return {};
+}
+
+export async function markVideoAnalysisFailed(videoId: string, stage: "relevance" | "analysis", message: string) {
+  "use step";
+  await db.query(
+    "UPDATE video_analyses SET status='failed', failure_stage=$2, error_message=$3, updated_at=NOW() WHERE video_id=$1",
+    [videoId, stage, message.slice(0, 2000)],
+  );
 }
