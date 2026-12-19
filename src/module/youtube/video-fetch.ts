@@ -11,7 +11,7 @@ const playlistResponse = z.object({
 });
 const videosResponse = z.object({ items: z.array(z.object({
   id: z.string(),
-  snippet: z.object({ publishedAt: z.string(), title: z.string(), channelTitle: z.string(), description: z.string().default("") }).passthrough(),
+  snippet: z.object({ publishedAt: z.string(), title: z.string(), channelTitle: z.string(), description: z.string().default(""), tags: z.array(z.string()).optional() }).passthrough(),
 }).passthrough()) });
 
 function redactKey(url: URL) {
@@ -68,13 +68,42 @@ export async function fetchAndStoreUploadPage(runId: string, channelId: string, 
     }));
     for (const video of videos.items) {
       const publishedAt = new Date(video.snippet.publishedAt);
-    await db.query(
-      `INSERT INTO raw_videos (video_id, channel_id, published_at, raw_data)
+      await db.query(
+        `INSERT INTO raw_videos (video_id, channel_id, published_at, raw_data)
        VALUES ($1,$2,$3,$4::jsonb)
        ON CONFLICT (video_id) DO UPDATE SET channel_id = EXCLUDED.channel_id, published_at = EXCLUDED.published_at, raw_data = EXCLUDED.raw_data, last_seen_at = NOW()`,
         [video.id, channelId, publishedAt, JSON.stringify(video)],
       );
       stored += 1;
+    }
+
+    const videoTagRows = videos.items.flatMap((video) =>
+      (video.snippet.tags ?? []).filter((tag) => tag.trim()).map((tag) => ({ videoId: video.id, tag })),
+    );
+    await db.query("DELETE FROM video_topic_tags WHERE video_id = ANY($1::varchar[])", [videos.items.map((video) => video.id)]);
+    if (videoTagRows.length) {
+      const tagNames = videoTagRows.map(({ tag }) => tag);
+      await db.query(
+        `INSERT INTO topic_tags (name, normalized_name)
+         SELECT name, normalized_name
+         FROM (
+           SELECT DISTINCT ON (normalized_name) btrim(tag_name) AS name,
+             regexp_replace(lower(btrim(tag_name)), '[[:space:]]+', ' ', 'g') AS normalized_name
+           FROM unnest($1::text[]) AS source(tag_name)
+           WHERE btrim(tag_name) <> ''
+           ORDER BY normalized_name, name
+         ) unique_tags
+         ON CONFLICT (normalized_name) DO NOTHING`,
+        [tagNames],
+      );
+      await db.query(
+        `INSERT INTO video_topic_tags (video_id, tag_id)
+         SELECT DISTINCT source.video_id, tag.id
+         FROM unnest($1::varchar[], $2::text[]) AS source(video_id, tag_name)
+         JOIN topic_tags tag ON tag.normalized_name = regexp_replace(lower(btrim(source.tag_name)), '[[:space:]]+', ' ', 'g')
+         ON CONFLICT (video_id, tag_id) DO NOTHING`,
+        [videoTagRows.map(({ videoId }) => videoId), tagNames],
+      );
     }
   }
   if (stored > 0) await db.query("UPDATE channel_fetch_runs SET videos_stored = videos_stored + $2 WHERE id = $1", [runId, stored]);

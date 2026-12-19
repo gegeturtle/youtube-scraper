@@ -27,7 +27,6 @@ export const videoAnalysisResultSchema = z.object({
   summary: z.string().min(12).max(400),
   keyPoints: z.array(z.string().min(8).max(400)).min(3).max(5),
   mentionedProducts: z.array(z.string().min(1).max(100)).max(30),
-  topicTags: z.array(z.string().min(1).max(48)).min(1).max(8),
 }).strict();
 
 export type RelevanceResult = z.infer<typeof relevanceResultSchema>;

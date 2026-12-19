@@ -87,9 +87,9 @@ export async function analyzeRelevantVideo(fetchRunId: string, videoId: string, 
     }
     await db.query(
       "UPDATE video_analyses SET status='completed', summary=$2, key_points=$3::jsonb, mentioned_products=$4::jsonb, " +
-        "topic_tags=$5::jsonb, model=$6, failure_stage=NULL, error_message=NULL, analyzed_at=NOW(), updated_at=NOW() " +
+        "model=$5, failure_stage=NULL, error_message=NULL, analyzed_at=NOW(), updated_at=NOW() " +
         "WHERE video_id=$1 AND developer_relevant IS TRUE",
-      [videoId, parsed.summary, JSON.stringify(parsed.keyPoints), JSON.stringify(parsed.mentionedProducts), JSON.stringify(parsed.topicTags), inference.model],
+      [videoId, parsed.summary, JSON.stringify(parsed.keyPoints), JSON.stringify(parsed.mentionedProducts), inference.model],
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Video analysis failed.";

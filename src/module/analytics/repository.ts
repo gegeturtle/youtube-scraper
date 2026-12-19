@@ -36,9 +36,12 @@ export async function getDigestVideos(limit = 100) {
     "c.thumbnail_url AS channel_thumbnail, v.published_at, " +
     "COALESCE(v.raw_data #>> '{snippet,thumbnails,maxres,url}', v.raw_data #>> '{snippet,thumbnails,high,url}', " +
     "v.raw_data #>> '{snippet,thumbnails,medium,url}', v.raw_data #>> '{snippet,thumbnails,default,url}') AS thumbnail_url, " +
-    "v.raw_data #>> '{contentDetails,duration}' AS duration, a.summary, a.key_points, a.mentioned_products, a.topic_tags " +
+    "v.raw_data #>> '{contentDetails,duration}' AS duration, a.summary, a.key_points, a.mentioned_products, " +
+    "COALESCE(tags.names, ARRAY[]::text[]) AS topic_tags " +
     "FROM video_analyses a JOIN raw_videos v ON v.video_id = a.video_id " +
     "JOIN followed_channels c ON c.youtube_channel_id = v.channel_id " +
+    "LEFT JOIN LATERAL (SELECT array_agg(t.name ORDER BY t.normalized_name) AS names " +
+    "FROM video_topic_tags vt JOIN topic_tags t ON t.id = vt.tag_id WHERE vt.video_id = v.video_id) tags ON TRUE " +
     "WHERE a.status = 'completed' AND a.developer_relevant IS TRUE AND a.transcript_available IS TRUE " +
     "ORDER BY v.published_at DESC LIMIT $1",
     [limit],
@@ -57,4 +60,17 @@ export async function getDigestVideos(limit = 100) {
     products: row.mentioned_products,
     topicTags: row.topic_tags,
   } satisfies DigestVideo));
+}
+
+export type TopicTagStats = { id: string; name: string; videoCount: number };
+
+export async function getTopicTagStats(): Promise<TopicTagStats[]> {
+  const result = await db.query<{ id: string; name: string; video_count: number }>(
+    `SELECT tag.id::text, tag.name, COUNT(mapping.video_id)::int AS video_count
+     FROM topic_tags tag
+     LEFT JOIN video_topic_tags mapping ON mapping.tag_id = tag.id
+     GROUP BY tag.id, tag.name, tag.normalized_name
+     ORDER BY video_count DESC, tag.normalized_name ASC`,
+  );
+  return result.rows.map((row) => ({ id: row.id, name: row.name, videoCount: row.video_count }));
 }
