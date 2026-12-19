@@ -12,23 +12,23 @@ function mapRow(row: Record<string, unknown>): FollowedChannel {
   });
 }
 
-export async function listFollowedChannels(userId: number) {
-  const result = await db.query("SELECT * FROM followed_channels WHERE user_id = $1 ORDER BY added_at DESC", [userId]);
+export async function listFollowedChannels() {
+  const result = await db.query("SELECT * FROM followed_channels ORDER BY added_at DESC");
   return result.rows.map(mapRow);
 }
 
-export async function addFollowedChannel(userId: number, channel: YouTubeChannel) {
+export async function addFollowedChannel(channel: YouTubeChannel) {
   const result = await db.query(
-    `INSERT INTO followed_channels (user_id, youtube_channel_id, title, description, custom_url, thumbnail_url, subscriber_count, video_count, uploads_playlist_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-     ON CONFLICT (user_id, youtube_channel_id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description, custom_url = EXCLUDED.custom_url, thumbnail_url = EXCLUDED.thumbnail_url, subscriber_count = EXCLUDED.subscriber_count, video_count = EXCLUDED.video_count, uploads_playlist_id = EXCLUDED.uploads_playlist_id
+    `INSERT INTO followed_channels (youtube_channel_id, title, description, custom_url, thumbnail_url, subscriber_count, video_count, uploads_playlist_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (youtube_channel_id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description, custom_url = EXCLUDED.custom_url, thumbnail_url = EXCLUDED.thumbnail_url, subscriber_count = EXCLUDED.subscriber_count, video_count = EXCLUDED.video_count, uploads_playlist_id = EXCLUDED.uploads_playlist_id
      RETURNING *`,
-    [userId, channel.id, channel.snippet.title, channel.snippet.description, channel.snippet.customUrl ?? null, channel.snippet.thumbnails?.high?.url ?? channel.snippet.thumbnails?.medium?.url ?? channel.snippet.thumbnails?.default?.url ?? null, channel.statistics?.subscriberCount ?? null, channel.statistics?.videoCount ?? null, channel.contentDetails?.relatedPlaylists?.uploads ?? null],
+    [channel.id, channel.snippet.title, channel.snippet.description, channel.snippet.customUrl ?? null, channel.snippet.thumbnails?.high?.url ?? channel.snippet.thumbnails?.medium?.url ?? channel.snippet.thumbnails?.default?.url ?? null, channel.statistics?.subscriberCount ?? null, channel.statistics?.videoCount ?? null, channel.contentDetails?.relatedPlaylists?.uploads ?? null],
   );
   return mapRow(result.rows[0]);
 }
 
-export async function removeFollowedChannel(userId: number, channelId: string) {
-  const result = await db.query("DELETE FROM followed_channels WHERE user_id = $1 AND youtube_channel_id = $2", [userId, channelId]);
+export async function removeFollowedChannel(channelId: string) {
+  const result = await db.query("DELETE FROM followed_channels WHERE youtube_channel_id = $1", [channelId]);
   return (result.rowCount ?? 0) > 0;
 }
