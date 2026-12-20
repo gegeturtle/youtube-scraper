@@ -1,6 +1,6 @@
 # Dev Digest
 
-[Live app](https://youtube-scraper-two.vercel.app/) · [Source repository](https://github.com/gegeturtle/youtube-scraper) · [Project wiki](https://gegeturtle.github.io/youtube-scraper/)
+[Live app](https://devdigest-gege.vercel.app/) · [Source repository](https://github.com/gegeturtle/youtube-scraper) · [Project wiki](https://gegeturtle.github.io/youtube-scraper/)
 
 Dev Digest helps software developers decide what to watch on YouTube in a few seconds. Read a daily briefing, scan a video's TL;DR and key points, then open the original if it looks useful. Each card includes the thumbnail, title, channel, publish date, and link. The collection supports keyword search, a searchable topic filter, and newest-first sorting through **Most recent**.
 
