@@ -2,6 +2,7 @@ title: Dev Digest Wiki
 description: How Dev Digest turns recent YouTube uploads into a daily developer briefing.
 lang: en
 repository_url: https://github.com/gegeturtle/youtube-scraper
+app_url: https://youtube-scraper-two.vercel.app/
 source_branch: main
 markdown: kramdown
 kramdown:

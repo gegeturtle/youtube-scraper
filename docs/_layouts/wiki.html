@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#0d1117">
   <meta name="description" content="{{ page.description | default: site.description | escape }}">
   <title>{% if page.path != 'index.md' %}{{ page.title | escape }} · {% endif %}{{ site.title | escape }}</title>
+  <link rel="icon" href="{{ '/assets/dev-digest-play-bracket-icon.svg' | relative_url }}" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="{{ '/assets/wiki.css' | relative_url }}">
 </head>
 <body>
@@ -23,6 +24,7 @@
       </a>
       <nav class="header-links" aria-label="Quick links">
         <a class="contents-link" href="#wiki-navigation">Contents</a>
+        <a href="{{ site.app_url | escape }}">Open app</a>
         <a href="{{ repo | escape }}">GitHub</a>
       </nav>
     </div>

@@ -1,8 +1,6 @@
 # Dev Digest
 
-[Source repository](https://github.com/gegeturtle/youtube-scraper) · [Wiki on GitHub Pages](https://gegeturtle.github.io/youtube-scraper/) · [Wiki in this repo](docs/index.md)
-
-**Live app:** Not deployed yet.
+[Live app](https://youtube-scraper-two.vercel.app/) · [Source repository](https://github.com/gegeturtle/youtube-scraper) · [Project wiki](https://gegeturtle.github.io/youtube-scraper/)
 
 Dev Digest helps software developers decide what to watch on YouTube in a few seconds. Read a daily briefing, scan a video's TL;DR and key points, then open the original if it looks useful. Each card includes the thumbnail, title, channel, publish date, and link. The collection supports keyword search, a searchable topic filter, and newest-first sorting through **Most recent**.
 
@@ -17,11 +15,11 @@ Daily schedule → YouTube Data API → Gemini checks and summaries
 2. **Analyze.** The first prompt asks Gemini to check the exact video's relevance and spoken-content availability, with timestamped evidence. Eligible videos get a second request for a one-sentence TL;DR, 3–5 key points, and explicitly mentioned products. Tags come from YouTube metadata. [Video prompts](src/module/analytics/prompts.ts) · [Analysis wiki](docs/Data%20Analytic/video-analysis.md)
 3. **Rank and brief.** Engagement, views per hour, and recency determine the default order. Gemini reads up to three top-ranked videos and combines its notes into one daily paragraph. **Refresh Summary** recalculates that day's saved snapshot from the collection. [Scoring wiki](docs/Data%20Analytic/video-scoring.md) · [Daily overview prompt](src/module/ranking/summary-prompt.ts)
 
-The local monitored lineup is **Code Monkey, Kevin Powell, Hussein Nasser, TechWorld with Nana, and AssemblyAI**. Add, remove, or pause sources in **Channels**. Up to 10 can be monitored. **Fetch content** updates one channel, and **Mock schedule** in **History** runs the daily workflow on demand.
+Manage sources in **Channels**, with up to 10 monitored at a time. **Fetch content** updates one channel and provides a way to retry it after a daily run. **Mock schedule** in **History** runs the daily workflow on demand. Channels used during development include Code Monkey, Kevin Powell, Hussein Nasser, TechWorld with Nana, and AssemblyAI.
 
 ## Technology and reliability
 
-**Next.js, React, and TypeScript** keep the UI and API in one app. **PostgreSQL** stores videos, ranking snapshots, sessions, and logs, so readers can browse while an update is running. **Vercel Schedules and Workflow** are the deployment target for recurring background work and retry waits. **Gemini** reads public YouTube URLs directly. The default model is `gemini-3.5-flash-lite`, configurable through `GEMINI_MODEL`. [Architecture wiki](docs/Technology/tech-stack-architecture.md)
+**Next.js, React, and TypeScript** keep the UI and API in one app. **PostgreSQL** stores videos, ranking snapshots, sessions, and logs, so readers can browse while an update is running. **Vercel** hosts the app, and **Vercel Schedules and Workflow** handle recurring updates and retry waits. The app passes public YouTube URLs to **Gemini** for analysis. The default model is `gemini-3.5-flash-lite`, configurable through `GEMINI_MODEL`. [Architecture wiki](docs/Technology/tech-stack-architecture.md)
 
 | If this happens | What the app does |
 | --- | --- |
@@ -48,14 +46,12 @@ Open [localhost:3000](http://localhost:3000), sign in, add channels, and use **M
 
 ## Deployment and wiki
 
-For the **app**, set `DATABASE_URL`, `YOUTUBE_API_KEY`, and `GEMINI_API_KEY` on Vercel. Point the local `PROD_DATABASE_URL` at the hosted PostgreSQL database and run `npm run db:migrate -- prod` before deploying. Create a reviewer account with the user script's `prod` mode and share its credentials privately. Seed the digest, verify the first scheduled update in History, and keep the deployment running for at least seven days after submission.
-
-The **wiki** is configured as a separate GitHub Pages site built from `main` → `/docs`. If Pages is unavailable, start with the [wiki index in the repository](docs/index.md).
+The app runs on Vercel with a hosted PostgreSQL database and server-side YouTube and Gemini API keys. [`.env.example`](.env.example) documents the deployment settings and database connections. The wiki is published separately on GitHub Pages from the repository’s `docs/` directory on `main`. [Wiki source](docs/index.md)
 
 ## AI tools used
 
 OpenAI Codex assisted with planning, implementation, debugging, and UI refinements. OpenAI ImageGen helped explore the app icon. Gemini runs the video analysis and daily briefing in the app.
 
-## Next steps
+## Known limitations and future work
 
-Verify the daily schedule on Vercel, add fallback topics for untagged videos, reduce repeated requests with incremental fetching, and alert on stale runs or exhausted quota.
+Videos without YouTube tags remain searchable by keyword but do not contribute to tag-based recommendations. Fetches revisit the full 30-day window to refresh video statistics. Incremental fetching with periodic statistics refreshes would reduce API requests. Alerts for stale runs and exhausted quotas would make missed updates easier to spot. [Tag management wiki](docs/Data%20Analytic/tag-management.md) · [Video acquisition wiki](docs/Data%20Analytic/video-acquisition.md)

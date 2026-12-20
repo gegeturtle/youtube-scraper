@@ -60,9 +60,21 @@ function DashboardTopbar({ title }: { title: string }) {
     <div className="dashboard-topbar-region" ref={regionRef} data-hidden={hidden && !pointerInRegion}>
       <header className="topbar dashboard-topbar">
         <div className="breadcrumb"><strong>{title}</strong></div>
-        <form action="/logout" method="post">
-          <button className="outline-button" type="submit">Log out</button>
-        </form>
+        <div className="top-actions">
+          <a className="outline-button" href="https://gegeturtle.github.io/youtube-scraper/" target="_blank" rel="noopener noreferrer">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 6a5 5 0 0 0-5-2H3v15h4a5 5 0 0 1 5 2 5 5 0 0 1 5-2h4V4h-4a5 5 0 0 0-5 2v15" />
+            </svg>
+            Wiki
+          </a>
+          <form action="/logout" method="post">
+            <button className="outline-button topbar-logout" type="submit" aria-label="Log out" title="Log out">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m4-13 5 5-5 5m-5-5h10" />
+              </svg>
+            </button>
+          </form>
+        </div>
       </header>
     </div>
   );

@@ -402,6 +402,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar { display:none; width:0; height:
   pointer-events:none;
 }
 .dashboard-topbar .breadcrumb { font-size:13px; }
+.dashboard-topbar .top-actions { gap:8px; }
+.dashboard-topbar .topbar-logout { width:34px; padding:0; }
+.dashboard-topbar .top-actions :is(a, button):focus-visible { outline:2px solid #58a6ff; outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) {
   .dashboard-topbar { transition:none; }
 }
