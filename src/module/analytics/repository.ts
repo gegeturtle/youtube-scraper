@@ -49,6 +49,17 @@ type DigestVideoRow = {
   topic_tags: string[];
 };
 
+const digestVideoSource = "FROM video_analyses a JOIN raw_videos v ON v.video_id = a.video_id " +
+  "JOIN followed_channels c ON c.youtube_channel_id = v.channel_id ";
+const digestVideoFilter = "WHERE a.status = 'completed' AND a.developer_relevant IS TRUE AND a.transcript_available IS TRUE";
+
+export async function countDigestVideos() {
+  const { rows } = await db.query<{ total: number }>(
+    "SELECT COUNT(*)::int AS total " + digestVideoSource + digestVideoFilter,
+  );
+  return rows[0].total;
+}
+
 async function loadDigestVideos(recentWindow?: { referenceTimestamp: Date; days: number }) {
   const cutoffClause = recentWindow
     ? " AND v.published_at >= $1::timestamptz - ($2::double precision * INTERVAL '1 day')"
@@ -63,12 +74,11 @@ async function loadDigestVideos(recentWindow?: { referenceTimestamp: Date; days:
     "v.like_count::text AS like_count, v.comment_count::text AS comment_count, " +
     "a.summary, a.key_points, a.mentioned_products, " +
     "COALESCE(tags.names, ARRAY[]::text[]) AS topic_tags " +
-    "FROM video_analyses a JOIN raw_videos v ON v.video_id = a.video_id " +
-    "JOIN followed_channels c ON c.youtube_channel_id = v.channel_id " +
+    digestVideoSource +
     "LEFT JOIN LATERAL (SELECT array_agg(t.name ORDER BY popularity.video_count DESC, t.normalized_name) AS names " +
     "FROM video_topic_tags vt JOIN topic_tags t ON t.id = vt.tag_id " +
     "LEFT JOIN tag_popularity popularity ON popularity.tag_id = t.id WHERE vt.video_id = v.video_id) tags ON TRUE " +
-    "WHERE a.status = 'completed' AND a.developer_relevant IS TRUE AND a.transcript_available IS TRUE" + cutoffClause,
+    digestVideoFilter + cutoffClause,
     recentWindow ? [recentWindow.referenceTimestamp, recentWindow.days] : [],
   );
   return result.rows.map((row) => ({
