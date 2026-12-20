@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type MouseEvent } from "react";
 import type { DigestCollectionVideo } from "@/module/analytics/repository";
+import { TopicFilter } from "@/module/digest/component/topic-filter";
 
 function accentForTopic(topic: string) {
   const normalized = topic.toLowerCase();
@@ -33,7 +34,7 @@ function formatCount(value: string | null) {
 
 export function VideoCollection({ videos, rankingIsForToday }: { videos: DigestCollectionVideo[]; rankingIsForToday: boolean }) {
   const [query, setQuery] = useState("");
-  const [topic, setTopic] = useState("All topics");
+  const [topic, setTopic] = useState<string | null>(null);
   const [sort, setSort] = useState("Top ranked");
   const [visibleCount, setVisibleCount] = useState(6);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function VideoCollection({ videos, rankingIsForToday }: { videos: DigestC
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const result = videos.filter((video) => {
-      const matchesTopic = topic === "All topics" || video.topicTags.includes(topic);
+      const matchesTopic = topic === null || video.topicTags.includes(topic);
       const searchable = [video.title, video.channel, video.summary, ...video.keyPoints, ...video.products, ...video.topicTags].join(" ").toLowerCase();
       return matchesTopic && searchable.includes(normalizedQuery);
     });
@@ -85,7 +86,7 @@ export function VideoCollection({ videos, rankingIsForToday }: { videos: DigestC
     <div className="section-heading"><div><div className="section-kicker plain">YOUR COLLECTION <span className="collection-count">{videos.length}</span></div><h2>Videos worth watching</h2></div></div>
     <div className="toolbar">
       <label className="search-box"><span className="icon" aria-hidden="true">⌕</span><input value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(6); }} placeholder="Search videos, tools, channels..." /></label>
-      <select value={topic} onChange={(event) => { setTopic(event.target.value); setVisibleCount(6); }} aria-label="Filter by topic"><option>All topics</option>{topics.map((item) => <option key={item}>{item}</option>)}</select>
+      <TopicFilter topics={topics} value={topic} onChange={(nextTopic) => { setTopic(nextTopic); setVisibleCount(6); }} />
       <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort videos"><option>Top ranked</option><option>Most recent</option><option>Oldest first</option></select>
     </div>
     <div className="video-list">
