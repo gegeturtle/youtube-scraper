@@ -5,8 +5,9 @@ import pg from "pg";
 
 const modeArg = process.argv[2] ?? "local";
 const mode = modeArg === "production" ? "prod" : modeArg;
-if (!["local", "preview", "prod"].includes(mode) || process.argv.length > 3) {
-  console.error("Usage: npm run db:migrate -- [local|preview|prod]");
+const vercelProduction = mode === "prod" && process.argv[3] === "--vercel";
+if (!["local", "preview", "prod"].includes(mode) || process.argv.length > (vercelProduction ? 4 : 3)) {
+  console.error("Usage: npm run db:migrate -- [local|preview|prod] or npm run db:migrate -- prod --vercel");
   process.exit(2);
 }
 
@@ -23,9 +24,9 @@ function parseEnv(text) {
 
 let databaseUrl;
 let ssl;
-if (mode === "preview") {
+if (mode === "preview" || vercelProduction) {
   if (!process.env.POSTGRES_URL_NON_POOLING || !process.env.DATABASE_CA_CERT) {
-    console.error("Preview requires POSTGRES_URL_NON_POOLING and DATABASE_CA_CERT from Vercel.");
+    console.error("Vercel migrations require POSTGRES_URL_NON_POOLING and DATABASE_CA_CERT from the target environment.");
     process.exit(1);
   }
   const url = new URL(process.env.POSTGRES_URL_NON_POOLING);
