@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-import { randomBytes, scrypt as scryptCallback } from "node:crypto";
-import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import pg from "pg";
+import { hashPassword } from "../src/lib/password-core.mjs";
 
-const scrypt = promisify(scryptCallback);
 const [usernameArg, passwordArg, modeArg = "local"] = process.argv.slice(2);
 if (!usernameArg || !passwordArg || process.argv.length > 5) {
   console.error("Usage: npm run user:add -- <username> <password> [local|prod]");
@@ -48,9 +46,7 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const salt = randomBytes(16).toString("hex");
-const hash = (await scrypt(passwordArg, salt, 64)).toString("hex");
-const passwordHash = `scrypt:${salt}:${hash}`;
+const passwordHash = await hashPassword(passwordArg);
 const pool = new pg.Pool({ connectionString: databaseUrl, ssl: mode === "prod" ? { rejectUnauthorized: true } : undefined });
 try {
   await pool.query("INSERT INTO users (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);

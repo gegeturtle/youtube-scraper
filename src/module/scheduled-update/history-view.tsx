@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeading } from "@/component/page-heading";
 import { useToast } from "@/component/toast";
 import { DailyUpdateGuardedButton } from "@/component/daily-update-guarded-button";
+import { HISTORY_DESCRIPTION } from "@/module/scheduled-update/constants";
 import { useDailyUpdateStatus } from "@/module/scheduled-update/daily-update-status";
 import { HistoryControls } from "@/module/scheduled-update/history-controls";
 
@@ -151,7 +152,7 @@ export function HistoryView({ initialRuns }: { initialRuns: ScheduledRun[] }) {
   }
 
   return <>
-    <PageHeading title="History" description="Scheduled channel updates and daily digest generation." action={<DailyUpdateGuardedButton pending={starting} runningOverride={historyHasActiveRun} onClick={startMockRun}>{starting ? "Starting..." : "Mock schedule"}</DailyUpdateGuardedButton>} />
+    <PageHeading title="History" description={HISTORY_DESCRIPTION} action={<DailyUpdateGuardedButton pending={starting} runningOverride={historyHasActiveRun} onClick={startMockRun}>{starting ? "Starting..." : "Mock schedule"}</DailyUpdateGuardedButton>} />
     <section className="page-content">
       <div className="history-list">
         {runs.length ? runs.map((run) => <HistoryRun key={run.id} run={run} />) : (

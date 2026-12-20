@@ -136,6 +136,8 @@ function SidebarContacts({ expanded }: { expanded: boolean }) {
     <nav className="sidebar-footer sidebar-contacts" aria-label="Credits and contact">
       {[contacts[visibleIndex], ...contacts.slice(1)].map(({ label, href, path }, slot) => (
         <a key={slot} href={href} aria-label={label} title={label}
+          target={href.startsWith("https://") ? "_blank" : undefined}
+          rel={href.startsWith("https://") ? "noopener noreferrer" : undefined}
           aria-hidden={slot > 0 && !expanded ? true : undefined}
           tabIndex={slot > 0 && !expanded ? -1 : undefined}>
           <svg ref={slot === 0 ? iconRef : undefined} viewBox="0 0 24 24"

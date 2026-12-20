@@ -1,20 +1,14 @@
 import "server-only";
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { timingSafeEqual } from "node:crypto";
+import { derivePasswordKey, passwordHashVersion } from "./password-core.mjs";
 
-const scrypt = promisify(scryptCallback);
-const KEY_LENGTH = 64;
-
-export async function hashPassword(password: string) {
-  const salt = randomBytes(16).toString("hex");
-  const key = (await scrypt(password, salt, KEY_LENGTH)) as Buffer;
-  return `scrypt:${salt}:${key.toString("hex")}`;
-}
+export { hashPassword, passwordHashVersion } from "./password-core.mjs";
 
 export async function verifyPassword(password: string, stored: string) {
-  const [algorithm, salt, hash] = stored.split(":");
-  if (algorithm !== "scrypt" || !salt || !hash) return false;
+  const [algorithm, salt, hash, ...extra] = stored.split(":");
+  if ((algorithm !== "scrypt" && algorithm !== passwordHashVersion) || !/^[a-f0-9]{32}$/.test(salt ?? "") ||
+    !/^[a-f0-9]{128}$/.test(hash ?? "") || extra.length) return false;
   const expected = Buffer.from(hash, "hex");
-  const actual = (await scrypt(password, salt, expected.length)) as Buffer;
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+  const actual = await derivePasswordKey(password, salt, algorithm === "scrypt");
+  return timingSafeEqual(expected, actual);
 }

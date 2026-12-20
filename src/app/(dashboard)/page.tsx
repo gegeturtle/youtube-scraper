@@ -1,10 +1,13 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getSessionUserId } from "@/module/user/session";
 import { PageHeading } from "@/component/page-heading";
 import { getDigestCollection } from "@/module/analytics/repository";
 import { VideoCollection } from "@/module/digest/video-collection";
 import { RankingTriggerButton } from "@/module/ranking/ranking-trigger";
 
 async function DigestContent() {
+  if (!await getSessionUserId()) redirect("/login");
   const { dailyRanking, videos, rankingIsForToday } = await getDigestCollection();
   const topics = [...new Set(videos.flatMap((video) => video.topicTags))];
   const tagScores = new Map<string, { name: string; scoreTotal: number; videoCount: number }>();

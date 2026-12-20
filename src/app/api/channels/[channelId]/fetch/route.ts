@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUserId } from "@/module/user/session";
+import { isSameOriginRequest } from "@/module/user/request-origin";
 import { createFetchRun, failFetchRun, getChannelForFetch, updateFetchRunWorkflowId } from "@/module/channel/repository";
 import { startFetchWorkflow } from "@/module/channel/start-fetch-workflow";
 import { getActiveScheduledUpdate } from "@/module/scheduled-update/repository";
@@ -18,6 +19,7 @@ export async function GET(_request: Request, context: RouteContext<"/api/channel
 }
 
 export async function POST(request: Request, context: RouteContext<"/api/channels/[channelId]/fetch">) {
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   if (await getActiveScheduledUpdate()) return NextResponse.json({ error: DAILY_UPDATE_BUSY_MESSAGE }, { status: 409 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUserId } from "@/module/user/session";
+import { isSameOriginRequest } from "@/module/user/request-origin";
 import { addFollowedChannel, getChannelFetchState, listFollowedChannels, setChannelMonitoring } from "@/module/channel/repository";
 import { channelUrlSchema } from "@/module/youtube/schema";
 import { fetchChannelProfile } from "@/module/youtube/provider";
@@ -12,6 +13,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   const bodySchema = z.object({ url: channelUrlSchema });
@@ -30,6 +32,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   const body = z.object({ channelId: z.string().min(1).max(64) }).safeParse(await request.json().catch(() => null));
@@ -39,6 +42,7 @@ export async function DELETE(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   const body = z.object({ channelId: z.string().min(1).max(64), isMonitoring: z.boolean() }).safeParse(await request.json().catch(() => null));

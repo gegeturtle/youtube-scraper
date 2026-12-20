@@ -1,9 +1,11 @@
 import { getSessionUserId } from "@/module/user/session";
+import { isSameOriginRequest } from "@/module/user/request-origin";
 import { startScheduledUpdate } from "@/module/scheduled-update/start-run";
 import { getActiveScheduledUpdate } from "@/module/scheduled-update/repository";
 import { DAILY_UPDATE_BUSY_MESSAGE } from "@/module/scheduled-update/constants";
 
-export async function POST() {
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return new Response(null, { status: 403 });
   if (!await getSessionUserId()) return Response.json({ error: "Sign in required." }, { status: 401 });
   if (await getActiveScheduledUpdate()) return Response.json({ error: DAILY_UPDATE_BUSY_MESSAGE }, { status: 409 });
   try {

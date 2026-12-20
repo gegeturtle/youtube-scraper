@@ -7,12 +7,6 @@ const titles: Record<string, string> = { "/": "Digest", "/channels": "Channels",
 
 export function AppHeader() {
   const pathname = usePathname();
-  useEffect(() => {
-    const refresh = () => { void fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" }); };
-    const interval = window.setInterval(refresh, 10 * 60 * 1000);
-    return () => window.clearInterval(interval);
-  }, []);
-
   return <DashboardTopbar key={pathname} title={titles[pathname] ?? "Dashboard"} />;
 }
 
