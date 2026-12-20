@@ -5,8 +5,8 @@ import pg from "pg";
 
 const modeArg = process.argv[2] ?? "local";
 const mode = modeArg === "production" ? "prod" : modeArg;
-if ((mode !== "local" && mode !== "prod") || process.argv.length > 3) {
-  console.error("Usage: npm run db:migrate -- [local|prod]");
+if (!["local", "preview", "prod"].includes(mode) || process.argv.length > 3) {
+  console.error("Usage: npm run db:migrate -- [local|preview|prod]");
   process.exit(2);
 }
 
@@ -21,13 +21,30 @@ function parseEnv(text) {
   }));
 }
 
-let env;
-try { env = parseEnv(await readFile(resolve(process.cwd(), ".env"), "utf8")); }
-catch { console.error("Missing .env. Copy .env.example to .env and configure database URLs."); process.exit(1); }
-const databaseUrl = mode === "local" ? env.DATABASE_URL : env.PROD_DATABASE_URL;
-if (!databaseUrl) { console.error(`Missing ${mode === "local" ? "DATABASE_URL" : "PROD_DATABASE_URL"} in .env.`); process.exit(1); }
+let databaseUrl;
+let ssl;
+if (mode === "preview") {
+  if (!process.env.POSTGRES_URL_NON_POOLING || !process.env.DATABASE_CA_CERT) {
+    console.error("Preview requires POSTGRES_URL_NON_POOLING and DATABASE_CA_CERT from Vercel.");
+    process.exit(1);
+  }
+  const url = new URL(process.env.POSTGRES_URL_NON_POOLING);
+  for (const option of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) {
+    url.searchParams.delete(option);
+  }
+  databaseUrl = url.href;
+  ssl = { ca: process.env.DATABASE_CA_CERT.replaceAll("\\n", "\n"), rejectUnauthorized: true };
+} else {
+  let env;
+  try { env = parseEnv(await readFile(resolve(process.cwd(), ".env"), "utf8")); }
+  catch { console.error("Missing .env. Copy .env.example to .env and configure database URLs."); process.exit(1); }
+  const variable = mode === "local" ? "DATABASE_URL" : "PROD_DATABASE_URL";
+  databaseUrl = env[variable];
+  if (!databaseUrl) { console.error(`Missing ${variable} in .env.`); process.exit(1); }
+  ssl = mode === "prod" ? { rejectUnauthorized: true } : undefined;
+}
 
-const pool = new pg.Pool({ connectionString: databaseUrl, ssl: mode === "prod" ? { rejectUnauthorized: true } : undefined });
+const pool = new pg.Pool({ connectionString: databaseUrl, ssl });
 const client = await pool.connect();
 try {
   await client.query("SELECT pg_advisory_lock($1)", [73194522]);

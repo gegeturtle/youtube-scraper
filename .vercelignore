@@ -1,0 +1,10 @@
+# Local environment files can contain credentials.
+/.env
+/.env.*
+!/.env.example
+
+# Local notes and generated build artifacts.
+*.note.md
+/.swc/
+/src/app/.well-known/
+*.tsbuildinfo
