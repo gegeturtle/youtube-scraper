@@ -1,14 +1,13 @@
 import "server-only";
-import type { PoolClient } from "pg";
-import { db } from "@/lib/db";
+import { createSessionClient, db } from "@/lib/db";
 import { createTodayRanking, saveDailyRankingSummaryContent } from "@/module/analytics/repository";
 import { generateDailySummaryContent } from "@/module/ranking/summary-generation";
 
 export async function generateTodaySummary(scheduledRunId?: string) {
-  let client: PoolClient | undefined;
+  const client = createSessionClient();
   let locked = false;
   try {
-    client = await db.connect();
+    await client.connect();
     const result = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(hashtext($1)) AS locked", ["daily-summary-generation"]);
     if (!result.rows[0]?.locked) throw new Error("A daily summary refresh is already running.");
     locked = true;
@@ -20,11 +19,9 @@ export async function generateTodaySummary(scheduledRunId?: string) {
     await saveDailyRankingSummaryContent(ranking.summary.id, content);
     return { ...ranking, summary: { ...ranking.summary, content } };
   } finally {
-    if (client) {
-      if (locked) {
-        try { await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["daily-summary-generation"]); } catch { /* Releasing the connection drops the advisory lock. */ }
-      }
-      client.release();
+    if (locked) {
+      try { await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["daily-summary-generation"]); } catch { /* Closing the session releases the advisory lock. */ }
     }
+    await client.end();
   }
 }
