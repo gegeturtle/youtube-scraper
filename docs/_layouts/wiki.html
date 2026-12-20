@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="description" content="{{ page.description | default: site.description | escape }}">
+  <title>{% if page.path != 'index.md' %}{{ page.title | escape }} · {% endif %}{{ site.title | escape }}</title>
+  <link rel="stylesheet" href="{{ '/assets/wiki.css' | relative_url }}">
+</head>
+<body>
+  {% assign repo = site.github.repository_url | default: site.repository_url %}
+  {% assign branch = site.github.source.branch | default: site.source_branch %}
+  {% assign repo_tree = repo | append: '/tree/' | append: branch | append: '/' %}
+  {% assign repo_blob = repo | append: '/blob/' | append: branch | append: '/' %}
+  <a class="skip-link" href="#wiki-content">Skip to content</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-brand" href="{{ '/' | relative_url }}">
+        <span class="brand-icon" aria-hidden="true">&lt;/▶</span>
+        <span>Dev Digest <small>Wiki</small></span>
+      </a>
+      <nav class="header-links" aria-label="Quick links">
+        <a class="contents-link" href="#wiki-navigation">Contents</a>
+        <a href="{{ repo | escape }}">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wiki-layout">
+    <nav class="wiki-navigation" id="wiki-navigation" aria-label="Wiki contents" tabindex="-1">
+      <a class="nav-link" href="{{ '/' | relative_url }}"{% if page.path == 'index.md' %} aria-current="page"{% endif %}>Overview</a>
+      {% for group in site.data.wiki_navigation %}
+        <h2>{{ group.title | escape }}</h2>
+        <ul>
+          {% for path in group.pages %}
+            {% assign doc = site.pages | where: 'path', path | first %}
+            {% if doc %}
+              <li><a class="nav-link" href="{{ doc.url | relative_url | replace: ' ', '%20' | escape }}"{% if page.path == path %} aria-current="page"{% endif %}>{{ doc.title | escape }}</a></li>
+            {% endif %}
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </nav>
+
+    {% comment %}Keep Markdown links usable on GitHub while mapping source paths outside /docs back to the repository on Pages.{% endcomment %}
+    {% assign source_href = repo_blob | prepend: 'href="' %}
+    {% assign readme_href = source_href | append: 'README.md"' %}
+    {% assign env_href = source_href | append: '.env.example"' %}
+    {% assign source_dir_href = repo_tree | append: 'src/' | prepend: 'href="' %}
+    {% assign migrations_href = repo_tree | append: 'db/migrations"' | prepend: 'href="' %}
+    {% assign tree_app_href = source_dir_href | append: 'app"' %}
+    {% assign tree_component_href = source_dir_href | append: 'component"' %}
+    {% assign tree_module_href = source_dir_href | append: 'module"' %}
+    {% assign tree_workflows_href = source_dir_href | append: 'workflows"' %}
+    {% assign article = content
+      | replace: '.md#', '.html#'
+      | replace: '.md"', '.html"'
+      | replace: 'href="../../src/app"', tree_app_href
+      | replace: 'href="../../src/component"', tree_component_href
+      | replace: 'href="../../src/module"', tree_module_href
+      | replace: 'href="../../src/workflows"', tree_workflows_href
+      | replace: 'href="../../db/migrations"', migrations_href
+      | replace: 'href="../../README.html"', readme_href
+      | replace: 'href="../README.html"', readme_href
+      | replace: 'href="../../.env.example"', env_href
+      | replace: 'href="../../', source_href %}
+    <main id="wiki-content" class="wiki-content" tabindex="-1">
+      <article>{{ article }}</article>
+    </main>
+  </div>
+
+  <script type="module" src="{{ '/assets/wiki.js' | relative_url }}"></script>
+  {% if page.math %}
+    <script>window.MathJax = { tex: { inlineMath: { '[+]': [['$', '$']] } } };</script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjax@4.0.0/tex-chtml.js"></script>
+  {% endif %}
+</body>
+</html>

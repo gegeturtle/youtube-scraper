@@ -1,0 +1,14 @@
+- title: Data and analytics
+  pages:
+    - Data Analytic/video-acquisition.md
+    - Data Analytic/video-analysis.md
+    - Data Analytic/tag-management.md
+    - Data Analytic/video-scoring.md
+    - Data Analytic/digest-generation.md
+- title: Technology
+  pages:
+    - Technology/tech-stack-architecture.md
+    - Technology/orchestration.md
+    - Technology/logging-and-traceability.md
+    - Technology/error-handling.md
+    - Technology/authentication-and-sessions.md

@@ -1,38 +1,61 @@
 # Dev Digest
 
-Dev Digest fetches recent uploads from followed YouTube channels, checks that each video is available and relevant to software developers, then stores a short analysis for eligible videos.
+[Source repository](https://github.com/gegeturtle/youtube-scraper) · [Wiki on GitHub Pages](https://gegeturtle.github.io/youtube-scraper/) · [Wiki in this repo](docs/index.md)
 
-## Video analysis
+**Live app:** Not deployed yet.
 
-The analytics module uses Gemini's standard <code>generateContent</code> API with one configurable model, defaulting to <code>gemini-3.5-flash-lite</code>. It sends the public YouTube URL as a video input and uses the free-tier synchronous API. Gemini Batch API requires the paid tier, so this app does not use batching.
+Dev Digest helps software developers decide what to watch on YouTube in a few seconds. Read a daily briefing, scan a video's TL;DR and key points, then open the original if it looks useful. Each card includes the thumbnail, title, channel, publish date, and link. The collection supports keyword search, a searchable topic filter, and newest-first sorting through **Most recent**.
 
-Each new video is checked individually. Only videos that pass the eligibility check receive a second request for the digest analysis. Each stage has a 10-minute maximum including request time and any rate-limit waits, with up to two retries for Gemini 429 responses. The workflow reads `RetryInfo.retryDelay` (or the `Retry-After` header) and waits durably; if the delay or retry would exceed the stage limit, that video is marked failed and the workflow proceeds to the next video. The two stages together take at most about 20 minutes and five seconds for the inter-stage gap:
+## How it works
 
-1. The eligibility prompt asks the model to fetch the exact YouTube URL, inspect its transcript or captions, and return timestamped transcript evidence. It excludes videos that are unrelated to software development or whose video/transcript cannot be accessed.
-2. Only videos passing that check get the analysis prompt. It requests a one-sentence summary, 3–5 key points, and explicitly mentioned products. Tags come from YouTube's video metadata, are deduplicated case-insensitively, and are shared across videos.
+```text
+Daily schedule → YouTube Data API → Gemini checks and summaries
+               → PostgreSQL ranking and overview → Digest
+```
 
-The prompts live in <code>src/module/analytics/prompts.ts</code>. Each request prompt, response, model, status, and error is stored in <code>video_analysis_requests</code>. Topic tags are stored in <code>topic_tags</code> and linked to videos through <code>video_topic_tags</code>; the authenticated <code>GET /api/tags</code> endpoint returns each tag's ID, display name, and number of fetched videos using it. Completed, relevant, transcript-available analyses are the only records queried by the digest page. Excluded, unavailable, and failed analyses stay out of the digest. A later fetch retries failed videos that are still in the 30-day fetch window; completed or excluded videos are not analyzed again.
+1. **Collect.** A Vercel schedule is configured for **00:00 Asia/Jakarta (UTC+7)**. It checks each monitored channel's uploads from the past **30 days**, one channel at a time. YouTube IDs let repeat fetches update existing videos, and completed analyses are reused.
+2. **Analyze.** The first prompt asks Gemini to check the exact video's relevance and spoken-content availability, with timestamped evidence. Eligible videos get a second request for a one-sentence TL;DR, 3–5 key points, and explicitly mentioned products. Tags come from YouTube metadata. [Video prompts](src/module/analytics/prompts.ts) · [Analysis wiki](docs/Data%20Analytic/video-analysis.md)
+3. **Rank and brief.** Engagement, views per hour, and recency determine the default order. Gemini reads up to three top-ranked videos and combines its notes into one daily paragraph. **Refresh Summary** recalculates that day's saved snapshot from the collection. [Scoring wiki](docs/Data%20Analytic/video-scoring.md) · [Daily overview prompt](src/module/ranking/summary-prompt.ts)
 
-Gemini documents direct YouTube URL input as a preview feature currently available at no charge; pricing and rate limits may change. Check the [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) for the selected project and model. See [video understanding](https://ai.google.dev/gemini-api/docs/video-understanding).
+The local monitored lineup is **Code Monkey, Kevin Powell, Hussein Nasser, TechWorld with Nana, and AssemblyAI**. Add, remove, or pause sources in **Channels**. Up to 10 can be monitored. **Fetch content** updates one channel, and **Mock schedule** in **History** runs the daily workflow on demand.
 
-## Video ranking
+## Technology and reliability
 
-Refreshing the summary recalculates today's ranking, asks Gemini to inspect each of the top three video URLs, then synthesizes those video-grounded notes into one saved overview paragraph. Gemini accepts one YouTube URL as a video input per request, so summary generation uses three source requests and one synthesis request. These requests are logged in <code>video_analysis_requests</code> and the generated paragraph is stored on the daily ranking summary. Apply database migrations before using this feature.
+**Next.js, React, and TypeScript** keep the UI and API in one app. **PostgreSQL** stores videos, ranking snapshots, sessions, and logs, so readers can browse while an update is running. **Vercel Schedules and Workflow** are the deployment target for recurring background work and retry waits. **Gemini** reads public YouTube URLs directly. The default model is `gemini-3.5-flash-lite`, configurable through `GEMINI_MODEL`. [Architecture wiki](docs/Technology/tech-stack-architecture.md)
 
-The daily ranking job scores completed, relevant videos using the pure scoring module in <code>src/module/ranking/ranking.ts</code>. It combines engagement (70% default) and average views per hour (30%), normalizes each against the median of the current eligible dataset, then applies a sigmoid recency multiplier. Benchmark data is recalculated from videos inside the 30-day recency window; no fixed or historical benchmark is used. Videos beyond the window are omitted from that day's ranking.
+| If this happens | What the app does |
+| --- | --- |
+| YouTube rejects a request or hits a quota | Logs the failed channel and continues processing other channels. You can retry that channel after the daily run. |
+| A video is inaccessible or Gemini cannot inspect speech | Saves the eligibility decision and skips generation. |
+| Gemini rate-limits a request | Honors the provider's retry delay when available. Each per-video stage allows up to two retries within a 10-minute budget. |
+| Gemini returns an error or malformed output | Records the failed analysis and continues with other videos. Saved summaries remain available. |
 
-The validated configuration defaults are: comment weight <code>3</code>, engagement weight <code>0.7</code>, recency window <code>30</code> days, decay steepness <code>12</code>, decay midpoint <code>10</code> days, and minimum recency multiplier <code>0</code>. Ranking results include per-video score breakdowns and execution metadata with adaptive benchmarks and sample counts.
+**History** shows live progress, request outcomes, and retry details. YouTube API keys are removed from logged request URLs. The app is designed around free-tier usage, with quotas set by each provider. [Logs and live progress](docs/Technology/logging-and-traceability.md) · [Error handling](docs/Technology/error-handling.md)
 
-An authenticated <code>GET /api/ranking</code> calculates the current Asia/Jakarta day's summary. A unique date constraint and transaction lock ensure repeat calls update that day's existing summary instead of creating duplicates. Each update atomically replaces the ordered video snapshots and score breakdowns and refreshes the reference timestamp and benchmark metadata. The digest shows all completed relevant videos: videos in the latest snapshot retain their saved rank, and videos without a saved rank follow by publication date. The digest does not calculate ranking scores while rendering. The page offers the same API trigger, and the collection can sort by saved rank, newest, or oldest. No automatic daily scheduler is configured yet, so the endpoint must be called each day for that day's summary to exist.
+## Run locally
 
-## Local setup
+Install Node.js, npm, and Docker. Copy [`.env.example`](.env.example) to `.env`, set the local PostgreSQL password and matching `DATABASE_URL`, and add your YouTube and Gemini API keys.
 
-1. Install dependencies with <strong>npm install</strong>.
-2. Copy <code>.env.example</code> to <code>.env</code> and set the database credentials, <code>SESSION_SECRET</code>, <code>YOUTUBE_API_KEY</code>, and <code>GEMINI_API_KEY</code>.
-3. Start the local database with <strong>docker compose up -d</strong>.
-4. Apply migrations with <strong>npm run db:migrate -- local</strong>.
-5. Start the app with <strong>npm run dev</strong>, sign in, add channels, and choose <strong>Fetch content</strong>.
+```sh
+npm ci
+docker compose up -d postgres
+npm run db:migrate -- local
+npm run user:add -- reviewer "<choose-a-password-at-least-12-characters>" local
+npm run dev
+```
 
-Set <code>GEMINI_MODEL</code> to another model supported by your Gemini API project if needed.
+Open [localhost:3000](http://localhost:3000), sign in, add channels, and use **Mock schedule** to populate the digest.
 
-Before deploying, configure the production environment variables and apply migrations with <strong>npm run db:migrate -- prod</strong>.
+## Deployment and wiki
+
+For the **app**, set `DATABASE_URL`, `YOUTUBE_API_KEY`, and `GEMINI_API_KEY` on Vercel. Point the local `PROD_DATABASE_URL` at the hosted PostgreSQL database and run `npm run db:migrate -- prod` before deploying. Create a reviewer account with the user script's `prod` mode and share its credentials privately. Seed the digest, verify the first scheduled update in History, and keep the deployment running for at least seven days after submission.
+
+The **wiki** is configured as a separate GitHub Pages site built from `main` → `/docs`. If Pages is unavailable, start with the [wiki index in the repository](docs/index.md).
+
+## AI tools used
+
+OpenAI Codex assisted with planning, implementation, debugging, and UI refinements. OpenAI ImageGen helped explore the app icon. Gemini runs the video analysis and daily briefing in the app.
+
+## Next steps
+
+Verify the daily schedule on Vercel, add fallback topics for untagged videos, reduce repeated requests with incremental fetching, and alert on stale runs or exhausted quota.
