@@ -1,41 +1,83 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LogExplorer, type RunLogs } from "@/module/scheduled-update/component/log-explorer";
 
-type LogEntry = {
-  request_id: string; provider: string; created_at: string; status: string | null; detail: string;
-  channel_title: string | null; video_id: string | null; model: string | null; http_status: number | null;
-  prompt: string | null; response_text: string | null; error_message: string | null;
-};
-
-function formatRequest(request: string) {
-  try { return JSON.stringify(JSON.parse(request), null, 2); }
-  catch { return request; }
-}
-
-export function HistoryControls({ runId }: { runId: string }) {
-  const [logs, setLogs] = useState<LogEntry[] | null>(null);
+export function HistoryControls({ runId, runActive }: { runId: string; runActive: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<RunLogs | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  async function toggleLogs() {
-    if (logs) { setLogs(null); return; }
+  const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/schedules/history/${runId}`);
+      const response = await fetch(`/api/schedules/history/${runId}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not load run logs.");
-      setLogs(data.logs ?? []);
-    } catch (error) {
-      setLogs([{ request_id: "load-error", provider: "history", created_at: new Date().toISOString(), status: "error", detail: "Could not load request logs.", channel_title: null, video_id: null, model: null, http_status: null, prompt: null, response_text: null, error_message: error instanceof Error ? error.message : "Request failed." }]);
+      setData(data);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load run logs.");
     } finally {
       setLoading(false);
     }
+  }, [runId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const initial = window.setTimeout(() => { void fetchLogs(); }, 0);
+    const timer = runActive ? window.setInterval(() => { void fetchLogs(); }, 5000) : undefined;
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [fetchLogs, open, runActive]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
+
+  function openLogs() {
+    setOpen(true);
+    setData(null);
+    setError("");
+    setLoading(true);
   }
 
-  return <div className="history-log-wrap"><button type="button" className="outline-button history-log-button" onClick={toggleLogs} disabled={loading}>{loading ? "Loading logs..." : logs ? "Hide run logs" : "View run logs"}</button>{logs && <div className="history-logs">{logs.length ? logs.map((log) => <article className="history-log" key={`${log.provider}-${log.request_id}`}>
-    <header><span>{log.provider}</span><time>{new Date(log.created_at).toLocaleString()}</time><strong>{log.channel_title ? `${log.channel_title} - ` : ""}{log.detail}{log.video_id ? ` - ${log.video_id}` : ""}</strong><span className="history-log-result">{log.status ?? "no response"}{log.http_status ? ` - HTTP ${log.http_status}` : ""}</span></header>
-    {log.model ? <p className="history-log-model">Model: {log.model} - request #{log.request_id}</p> : <p className="history-log-model">Request #{log.request_id}</p>}
-    {log.prompt && <details><summary>Full request payload</summary><pre>{formatRequest(log.prompt)}</pre></details>}
-    {log.response_text && <details><summary>Provider response</summary><pre>{log.response_text}</pre></details>}
-    {log.error_message && <details open><summary>Error</summary><pre>{log.error_message}</pre></details>}
-  </article>) : <p>No provider requests were recorded for this run.</p>}</div>}</div>;
+  return <>
+    <button
+      type="button"
+      className="history-log-button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={openLogs}
+    >
+      View full log <span aria-hidden="true">→</span>
+    </button>
+    {open && (
+      <dialog ref={dialogRef} className="history-modal history-log-modal" aria-labelledby={`history-modal-title-${runId}`}
+        onCancel={(event) => { event.preventDefault(); setOpen(false); }}
+        onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+        <header className="history-modal-header">
+          <div>
+            <h2 id={`history-modal-title-${runId}`}>Full process log</h2>
+            {runActive && <p>Updates every 5 seconds while this run is active.</p>}
+          </div>
+          <button type="button" className="history-modal-close" onClick={() => setOpen(false)} aria-label="Close full process log">×</button>
+        </header>
+        {loading && !data && <p className="history-modal-state" role="status">Loading process logs...</p>}
+        {error && <p className="history-modal-error" role="alert">{error}</p>}
+        {data && <LogExplorer data={data} />}
+        <footer className="history-modal-footer">
+          <span>{data?.logs.filter(({ provider }) => provider !== "workflow").length ?? 0} requests</span>
+          <button type="button" className="outline-button" onClick={() => void fetchLogs()} disabled={loading}>Refresh logs</button>
+          <button type="button" className="outline-button" onClick={() => setOpen(false)}>Close</button>
+        </footer>
+      </dialog>
+    )}
+  </>;
 }
