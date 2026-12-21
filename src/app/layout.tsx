@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FloatingScrollbar } from "@/component/floating-scrollbar";
@@ -11,5 +12,17 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  return <html lang="en" className="h-full antialiased"><body className="min-h-full flex flex-col"><ToastProvider><Suspense fallback={<div className="app-loading" aria-label="Loading" />}>{children}</Suspense><FloatingScrollbar /></ToastProvider></body></html>;
+  return (
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">
+        <ToastProvider>
+          <Suspense fallback={<div className="app-loading" aria-label="Loading" />}>
+            {children}
+          </Suspense>
+          <FloatingScrollbar />
+        </ToastProvider>
+        <Analytics />
+      </body>
+    </html>
+  );
 }
